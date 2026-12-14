@@ -1,0 +1,2434 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDS 金手指文件查看器</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3f6f9;
+  --panel:#ffffff;
+  --panel-2:#f7f9fb;
+  --border:#dbe2ea;
+  --border-soft:#e8edf2;
+  --text:#1b2733;
+  --muted:#4b5b6b;
+  --faint:#6b7a8a;
+  --accent:#0f766e;
+  --accent-strong:#0b5c56;
+  --accent-soft:#e1f3f0;
+  --amber:#b45309;
+  --amber-soft:#fbf3e6;
+  --amber-border:#ecd7b0;
+  --red:#b91c1c;
+  --red-soft:#fceaea;
+  --mono:Consolas,"SF Mono",Monaco,"Cascadia Mono",ui-monospace,monospace;
+  --sans:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
+  --shadow:0 1px 3px rgba(27,39,51,.08);
+  --shadow-md:0 6px 20px rgba(27,39,51,.14);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:var(--sans);font-size:14px;line-height:1.5;
+  display:flex;flex-direction:column;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button,select,input,textarea{font:inherit;color:inherit}
+header{
+  flex:0 0 auto;background:var(--panel);border-bottom:1px solid var(--border);
+  padding:9px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+}
+.brandline{display:contents}
+.brand{order:1;font-size:17px;font-weight:700;color:var(--text);white-space:nowrap}
+.brand-underline{display:none}
+.header-actions{order:4;margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{
+  background:var(--panel);border:1px solid var(--border);border-radius:6px;
+  padding:6px 12px;cursor:pointer;font-size:12.5px;white-space:nowrap;
+  transition:background .1s ease,border-color .1s ease,color .1s ease;
+}
+.btn:hover{background:#eef2f6}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+.btn.warn{border-color:var(--amber-border);color:var(--amber);background:var(--amber-soft)}
+.btn.warn:hover{background:#f6e7cd;border-color:var(--amber)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.btn[disabled]:hover{background:#eef1f4}
+/* “全选/取消”两个字等宽，固定 min-width 防止切换时按钮宽度跳动 */
+.btn.selAllBtn{min-width:56px;text-align:center}
+.btn.foldBtn{min-width:56px;text-align:center}
+.enc-wrap{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.has-tip{position:relative}
+.has-tip::after{
+  content:attr(data-tip);position:absolute;top:calc(100% + 12px);left:0;z-index:60;
+  padding:9px 12px;width:290px;max-width:calc(100vw - 40px);white-space:pre-line;
+  background:var(--panel);color:var(--text);border:1px solid var(--border);
+  border-radius:8px;box-shadow:var(--shadow-md);
+  font-size:11.5px;line-height:1.65;font-weight:400;letter-spacing:0;
+  pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-3px);
+  transition:opacity .16s ease,transform .16s ease,visibility 0s linear .16s;
+}
+.has-tip.tip-visible::after{
+  opacity:1;visibility:visible;transform:translateY(0);
+  transition:opacity .16s ease,transform .16s ease,visibility 0s;
+}
+/* 导出按钮的修改详情：独立浮层，避免被详情区的 contain 合成层盖住 */
+.export-tip{
+  position:fixed;z-index:2147483000;width:290px;max-width:calc(100vw - 40px);
+  padding:9px 12px;background:var(--panel);color:var(--text);
+  border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-md);
+  font-size:11.5px;line-height:1.65;white-space:pre-line;pointer-events:none;
+  opacity:0;visibility:hidden;transform:translateY(-3px);
+  transition:opacity .16s ease,transform .16s ease,visibility 0s linear .16s;
+}
+.export-tip.show{
+  opacity:1;visibility:visible;transform:translateY(0);
+  transition:opacity .16s ease,transform .16s ease,visibility 0s;
+}
+select{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12.5px;cursor:pointer;color:var(--text)}
+/* 文字编码框固定宽度：不随所选选项文字长短变化，同时容纳最长的“Shift-JIS / 日文” */
+#enc{width:124px}
+select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.filerow{order:3;flex:1 1 260px;min-width:0;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.filerow .k{color:var(--muted);font-size:12.5px;font-weight:400}
+.filerow .k::after{content:":";margin:0 5px 0 2px;color:var(--faint)}
+.filerow .v{color:var(--text);font-family:var(--sans);font-size:12.5px;font-weight:400}
+.filerow .sep{width:1px;height:13px;background:var(--border)}
+.dirty-mark{color:var(--amber);margin-left:5px;font-size:11px}
+
+main{flex:1 1 auto;display:grid;grid-template-columns:310px 1fr;min-height:0}
+.pane{min-width:0;min-height:0;display:flex;flex-direction:column}
+.pane.left{background:var(--panel);border-right:1px solid var(--border)}
+.pane.right{background:var(--bg)}
+.pane-head{flex:0 0 auto;padding:12px 14px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:9px}
+.pane-title{font-size:12px;color:var(--muted);font-weight:700}
+.search{width:100%;background:#fff;border:1px solid var(--border);border-radius:6px;padding:8px 11px;font-size:13px;transition:border-color .1s,box-shadow .1s}
+.search::placeholder{color:var(--faint)}
+.search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.count-line{font-size:12px;color:var(--muted)}
+.gamelist{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;contain:layout paint style;-webkit-overflow-scrolling:touch;scrollbar-width:auto;scrollbar-color:#aebdcc var(--panel-2)}
+.gamelist::-webkit-scrollbar,.detail::-webkit-scrollbar{width:16px;height:16px}
+.gamelist::-webkit-scrollbar-track,.detail::-webkit-scrollbar-track{background:var(--panel-2);border-radius:9px}
+.gamelist::-webkit-scrollbar-thumb,.detail::-webkit-scrollbar-thumb{background:#aebdcc;border:2px solid var(--panel-2);background-clip:padding-box;border-radius:9px;min-height:48px;min-width:48px}
+.gamelist::-webkit-scrollbar-thumb:vertical,.detail::-webkit-scrollbar-thumb:vertical{min-height:48px}
+.gamelist::-webkit-scrollbar-thumb:horizontal,.detail::-webkit-scrollbar-thumb:horizontal{min-width:48px}
+.gamelist::-webkit-scrollbar-thumb:hover,.detail::-webkit-scrollbar-thumb:hover{background:#8fa5b9;background-clip:padding-box}
+.gamelist::-webkit-scrollbar-corner,.detail::-webkit-scrollbar-corner{background:var(--panel-2)}
+.game{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #edf1f5;border-left:3px solid transparent;padding:9px 12px;cursor:pointer;display:grid;grid-template-columns:48px minmax(0,1fr) 24px;grid-template-rows:auto auto auto;column-gap:8px;row-gap:3px;align-items:center;transition:background .08s linear}
+.game.no-sub{grid-template-rows:auto auto}
+.game:hover{background:#f5f8fa}
+.game.active{background:var(--accent-soft);border-left-color:var(--accent)}
+.game:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.g-left,.g-right{display:contents}
+.gid{grid-column:1;grid-row:1;align-self:center;font-family:var(--mono);font-size:11px;color:var(--accent-strong);background:#fff;border:1px solid var(--border);border-radius:4px;padding:2px;text-align:center;letter-spacing:.02em;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.glang{grid-column:1;grid-row:2;align-self:center;font-size:11px;line-height:1.2;color:var(--accent-strong);font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* 修改标记：放在右侧垃圾桶下方的预留列里，不占名称的宽度，不会把名称挤成两行 */
+.game .dirty-mark{grid-column:3;grid-row:1;justify-self:center;align-self:center;margin:0;font-size:10px;line-height:1}
+.glang:empty{display:none}
+.gtitle{grid-column:2;grid-row:1;min-width:0;font-size:12.8px;line-height:1.35;word-break:break-word;color:var(--text);font-weight:600}
+.gtitle mark,.glang mark,.gsub mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}
+.gsub{grid-column:2;grid-row:2;min-width:0;font-size:12.8px;line-height:1.35;color:var(--text);font-weight:400;word-break:break-word}
+.gsub:empty{display:none}
+.gmeta{grid-column:2;grid-row:3;min-width:0;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.game.no-sub .gmeta{grid-row:2}
+.game-del{grid-column:3;grid-row:2;align-self:center;justify-self:end}
+/* 左侧条目与详情页标题行的删除入口：线条垃圾桶，默认淡显，悬停/聚焦变红 */
+.game-del,.head-del{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:4px;
+  background:none;color:var(--faint);cursor:pointer;opacity:.65;
+  transition:opacity .1s ease,color .1s ease,border-color .1s ease,background .1s ease;
+}
+.game-del svg,.head-del svg{width:15px;height:15px;display:block}
+/* 详情页标题行的删除图标单独放大到与条目字体（11.5px）视觉相称 */
+.head-del{width:32px;height:32px}
+.head-del svg{width:18px;height:18px}
+/* 悬停在游戏行上：垃圾桶只是稍微加深，提示可删除；只有指到垃圾桶本身才变红 */
+.game:hover .game-del{opacity:1}
+.game-del:hover,.game-del:focus-visible,.head-del:hover,.head-del:focus-visible{
+  opacity:1;color:var(--red);border-color:var(--red-soft);background:var(--red-soft)
+}
+.game-del:focus-visible,.head-del:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+
+.detail{flex:1 1 auto;overflow-y:auto;padding:18px 20px 50px;overscroll-behavior:contain;contain:layout paint style;-webkit-overflow-scrolling:touch;scrollbar-width:auto;scrollbar-color:#c3cdd8 var(--panel-2)}
+.detail-inner{max-width:none}
+/* 金手指详情：左侧列表 + 右侧选中项的实时编辑面板 */
+.detail-split{display:flex;gap:16px;align-items:flex-start}
+.cheat-list{flex:1 1 auto;min-width:0}
+.cheat-inspector{
+  flex:0 0 330px;position:sticky;top:0;background:var(--panel);
+  border:1px solid var(--border);border-radius:8px;padding:14px;
+  box-shadow:var(--shadow-md);
+}
+.cheat.selected{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 2px #b9e0da}
+.insp-empty{font-size:12px;color:var(--faint);line-height:1.7;text-align:center;padding:30px 8px}
+.insp-field{margin-bottom:13px}
+.insp-head{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:5px}
+.insp-head .spacer{flex:1}
+.insp-enable{display:inline-flex;align-items:center;gap:5px;margin:-4px -4px -4px 0;padding:4px;
+  color:var(--muted);font-size:11.5px;font-weight:600;cursor:pointer;user-select:none;-webkit-user-select:none}
+.insp-enable input{width:14px;height:14px;margin:0;accent-color:var(--accent);cursor:pointer}
+.insp-enable:hover{color:var(--text)}
+.insp-input,.insp-area{
+  width:100%;background:#fff;border:1px solid var(--border);border-radius:6px;
+  padding:8px 10px;font-size:12.5px;color:var(--text);font-family:inherit;
+}
+.insp-input:focus,.insp-area:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.insp-area{font-family:var(--mono);font-size:12px;line-height:1.6;resize:vertical;min-height:92px}
+.insp-area.desc{min-height:56px;font-family:inherit;font-size:12.5px}
+.insp-hotkeys{border-top:1px solid var(--border-soft);padding-top:11px}
+.insp-hotkeys .insp-head{margin-bottom:8px}
+.hotkey-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.hotkey{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11px;color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:5px 3px;cursor:pointer;background:#fff;min-width:0}
+.hotkey-hint{margin-left:auto;font-size:11px;font-weight:400;color:var(--muted)}
+.hotkey input{width:13px;height:13px;margin:0;accent-color:#fff}
+.hotkey:has(input:checked){background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.insp-note{font-size:10.5px;color:var(--faint);margin-top:8px;line-height:1.5}
+.insp-onehot{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);
+  border-top:1px solid var(--border-soft);padding-top:11px;margin-top:2px;cursor:pointer}
+.insp-onehot input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+@media(max-width:1100px){
+  .detail-split{flex-direction:column}
+  .cheat-inspector{position:static;width:100%;flex:1 1 auto}
+}
+.empty{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;text-align:center;padding:40px;color:var(--muted)}
+.empty .glyph{font-family:var(--mono);font-size:30px;color:var(--accent);letter-spacing:.08em;font-weight:700}
+.empty h2{font-size:18px;color:var(--text);font-weight:700;margin:0}
+.empty p{margin:0;max-width:460px;font-size:13px;line-height:1.7}
+.drop-active{outline:2px dashed var(--accent);outline-offset:-12px;background:var(--accent-soft)}
+.gamehead{padding-bottom:0;margin-bottom:0}
+.gametitle-row{display:flex;align-items:center;justify-content:space-between;gap:26px;flex-wrap:wrap}
+.gametitle{font-size:19px;font-weight:700;line-height:1.3;margin:0;color:var(--text);flex:1 1 320px;min-width:0}
+.meta-grid{display:flex;gap:20px;flex-wrap:wrap;font-size:12.5px;justify-content:flex-end}
+.meta-grid div{display:flex;flex-direction:column;gap:2px}
+.meta-grid .k{color:var(--muted);font-weight:400;line-height:1.2}
+.meta-grid .v{font-family:var(--mono);color:var(--text);font-weight:600;line-height:1.2}
+.detail-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center;padding:0 0 10px;border-bottom:1px solid var(--border)}
+.detail-actions .push-right{margin-left:auto}
+.detail-actions .btn-icon{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;line-height:1}
+.detail-actions .btn-icon svg{width:18px;height:18px;display:block}
+/* 批量“移动 / 删除”：默认收起隐藏，满足条件后展开淡入 */
+.btn.batchMoveBtn,.btn.batchDelBtn{max-width:0;padding-left:0;padding-right:0;margin:0;border-width:0;opacity:0;overflow:hidden;white-space:nowrap;pointer-events:none;transition:max-width .2s ease,padding .2s ease,border-width .2s ease,opacity .2s ease}
+.btn.batchMoveBtn.show,.btn.batchDelBtn.show{max-width:120px;padding-left:13px;padding-right:13px;border-width:1px;opacity:1;pointer-events:auto}
+
+.folder{margin:16px 0 0}
+.folder>summary{cursor:pointer;list-style:none;padding:8px 11px;background:var(--amber-soft);border:1px solid var(--amber-border);border-left:4px solid var(--amber);border-radius:6px;font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:10px}
+.folder>summary::-webkit-details-marker{display:none}
+.folder>summary:focus-visible{outline:2px solid var(--accent)}
+.folder>summary::before{content:"▸";color:var(--amber);font-size:12px;transition:transform .1s ease}
+.folder[open]>summary::before{transform:rotate(90deg)}
+.folder .badge{font-size:12px;color:#7c3d06;background:#f6e3c0;border:1px solid #e6cd9a;border-radius:10px;padding:1px 8px;font-weight:600;white-space:nowrap}
+.folder-body{margin:8px 0 0 20px;padding-left:14px;border-left:2px solid var(--amber-border)}
+.cheat{background:var(--panel);border:1px solid var(--border);border-radius:6px;margin:6px 0;padding:8px 10px;box-shadow:var(--shadow);content-visibility:auto;contain-intrinsic-size:auto 74px;transition:border-color .1s ease}
+.cheat:hover{border-color:#a9b7c6}
+.cheat-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cheat-title{font-size:12.5px;font-weight:600;color:var(--text)}
+.cheat-desc{font-size:12px;color:var(--muted);margin:5px 0 0 30px;white-space:pre-wrap}
+/* 行尾排序区：拖拽手柄（⠿），按住上下拖动即可排序 */
+.item-actions{display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:nowrap}
+.drag-handle{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:22px;height:28px;margin:-4px 0 -4px -6px;padding:0;background:none;border:1px solid transparent;border-radius:4px;
+  color:var(--muted);cursor:grab;opacity:.4;touch-action:none;
+  transition:opacity .12s ease,color .12s ease,background .12s ease,border-color .12s ease;
+}
+.drag-handle svg{width:14px;height:14px;display:block}
+.cheat:hover .drag-handle,.folder summary:hover .drag-handle,.drag-handle:focus-visible{opacity:1}
+.drag-handle:hover{color:var(--accent-strong);background:var(--accent-soft);border-color:var(--accent)}
+.drag-handle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* 整行可拖：鼠标悬停行时提示可抓取（勾选框/按钮除外） */
+.cheat-list .cheat[data-id]{cursor:grab}
+.cheat-list .cheat[data-id] input,.cheat-list .cheat[data-id] button:not(.drag-handle){cursor:pointer}
+/* ---- 拖拽：浮动预览 / 占位 / 落点 ---- */
+body.dnd-active,body.dnd-active *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.dnd-ghost{position:fixed;z-index:2147482000;margin:0!important;pointer-events:none;box-sizing:border-box;
+  content-visibility:visible!important;will-change:transform;scale:1;
+  transition:scale .15s ease-out,box-shadow .15s ease-out,opacity .2s ease}
+.dnd-ghost.lifted{scale:1.02;box-shadow:0 12px 28px rgba(27,39,51,.18),0 2px 6px rgba(27,39,51,.08)!important}
+.dnd-ghost.folder{margin:0!important}
+.dnd-ghost.multi.lifted{box-shadow:0 12px 28px rgba(27,39,51,.18),5px 5px 0 -1px #fff,5px 5px 0 0 var(--border),10px 10px 0 -2px #fff,10px 10px 0 -1px var(--border)!important}
+.dnd-ghost.multi::after{content:attr(data-count);position:absolute;top:-9px;right:-9px;min-width:22px;height:22px;padding:0 6px;
+  border-radius:11px;background:var(--accent);color:#fff;font:700 12px/22px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.dnd-placeholder{box-sizing:border-box;margin:6px 0;border:1.5px dashed var(--accent);border-radius:6px;
+  background:rgba(15,118,110,.06);transition:opacity .12s ease}
+.dnd-placeholder.off{opacity:.25}
+.folder.dnd-into>summary{background:var(--accent-soft);border-color:var(--accent);border-left-color:var(--accent);box-shadow:0 0 0 2px #b9e0da}
+.dnd-source{display:none!important}
+.cheat.dnd-dropped,.folder.dnd-dropped>summary{animation:dndFlash .5s ease-out}
+@keyframes dndFlash{0%{background:#cdeee7}100%{}}
+/* 删除后撤销提示：短暂出现在底部，不打断操作流 */
+.undo-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483000;
+  display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:8px;
+  background:#1b2733;color:#fff;font-size:13px;box-shadow:0 8px 24px rgba(20,30,40,.35);
+  animation:toastIn .18s ease-out}
+.undo-toast button{background:none;border:0;padding:0;color:#7fe3d3;font-weight:700;cursor:pointer}
+.undo-toast button:hover{text-decoration:underline}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.fab{
+  position:fixed;right:28px;bottom:28px;width:56px;height:56px;
+  display:flex;align-items:center;justify-content:center;
+  border:0;border-radius:14px;background:var(--accent);color:#fff;
+  font-size:34px;line-height:1;font-weight:500;cursor:pointer;padding:0;
+  box-shadow:0 6px 18px rgba(15,118,110,.4),0 2px 6px rgba(27,39,51,.18);
+  z-index:2147483647;
+  transition:background .12s ease,transform .12s ease,box-shadow .12s ease;
+}
+.fab:hover{background:var(--accent-strong);transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,118,110,.46),0 3px 8px rgba(27,39,51,.2)}
+.fab:active{transform:translateY(0) scale(.96)}
+.fab:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+.fab svg{width:34px;height:34px;display:block;flex:0 0 auto}
+/* 单项复制：无边框线条图标；用 transform 仅调整视觉位置，不影响 flex 布局与其他元素 */
+.copycode{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:14px;height:14px;padding:0;background:transparent;border:0;border-radius:0;
+  color:var(--muted);cursor:pointer;transform:translate(-6px, 2.5px)}
+.copycode svg{width:14px;height:14px;display:block}
+.copycode:hover{color:var(--accent-strong)}
+.copycode:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pick{width:16px;height:16px;margin:0;flex:0 0 auto;accent-color:var(--accent);cursor:pointer}
+/* 勾选热区：覆盖行左侧整段高度（含内边距），点这一块任意位置都能勾选 */
+.pick-hit{align-self:stretch;user-select:none;-webkit-user-select:none;display:flex;align-items:center;flex:0 0 auto;
+  margin:-8px 0 -8px -10px;padding:8px 6px 8px 10px;border-radius:6px 0 0 6px;cursor:pointer;
+  transition:background .1s ease}
+.pick-hit:hover{background:rgba(15,118,110,.08)}
+.pick-hit:hover .pick{outline:2px solid #b9e0da;outline-offset:1px;border-radius:3px}
+.move-menu{position:fixed;z-index:2147483000;min-width:170px;max-width:260px;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(20,40,60,.14);padding:6px}
+.move-menu-title{font-size:11px;color:var(--muted);padding:5px 8px 7px;font-weight:600;border-bottom:1px solid var(--border-soft);margin-bottom:4px}
+.move-menu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:7px 9px;font-size:12px;color:var(--text);cursor:pointer}
+.move-menu button:hover{background:var(--accent-soft);color:var(--accent-strong)}
+/* 行菜单（右键 / 点击手柄）：长距离移动 */
+.row-menu{max-height:min(70vh,520px);overflow-y:auto;min-width:210px;animation:rowMenuIn .12s ease-out}
+@keyframes rowMenuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.row-menu button{display:flex;align-items:center;gap:10px}
+.row-menu button .lbl{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-menu button kbd,.row-menu button .cnt{flex:0 0 auto;font:11px/1 ui-monospace,Consolas,monospace;color:var(--muted)}
+.row-menu button:focus-visible{outline:none;background:var(--accent-soft);color:var(--accent-strong)}
+.row-menu button:disabled{opacity:.4;cursor:default;background:none;color:var(--text)}
+.row-menu .move-menu-sep{height:1px;background:var(--border-soft);margin:4px 2px}
+.row-menu .move-menu-sub{font-size:11px;color:var(--muted);padding:6px 9px 3px;font-weight:600}
+.notice{margin:14px 0;padding:10px 13px;background:var(--amber-soft);border-left:4px solid var(--amber);border-radius:0 6px 6px 0;font-size:12px;color:#7c3d06}
+.edit-form{margin:10px 0 4px 18px;background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.edit-form label{font-size:10.5px;color:var(--muted);letter-spacing:.06em;font-weight:600;display:grid;gap:4px}
+.edit-form input[type=text],.edit-form textarea{background:#fff;border:1px solid var(--border);border-radius:6px;padding:7px 9px;width:100%;font-size:12.5px;color:var(--text)}
+.edit-form textarea{font-family:var(--mono);min-height:64px;resize:vertical;line-height:1.6}
+.edit-form input:focus,.edit-form textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.edit-form .row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.edit-form .row label{display:flex;align-items:center;gap:6px;letter-spacing:0;font-size:11.5px;white-space:nowrap}
+.edit-form .row label .btn{padding:5px 9px;font-size:11px;line-height:1.2;white-space:nowrap}
+.edit-form .hint{font-size:10px;color:var(--faint);font-family:var(--mono)}
+.edit-form .buttons{display:flex;gap:8px;justify-content:flex-end;margin-top:2px}
+@media(max-width:820px){
+  header{padding:9px 14px;gap:7px 10px}
+  .brand{font-size:15px}
+  .filerow{order:5;flex:1 1 100%;gap:10px;font-size:11.5px}
+  .header-actions{margin-left:0;order:4}
+  main{grid-template-columns:1fr;grid-template-rows:42% 58%}
+  .pane.left{border-right:0;border-bottom:1px solid var(--border)}
+  .detail{padding:16px}
+  .gametitle{font-size:17px}
+  .gametitle-row{gap:12px}
+  .meta-grid{gap:14px;justify-content:flex-start}
+  .detail-actions{gap:6px}
+  .gamelist::-webkit-scrollbar,.detail::-webkit-scrollbar{width:18px;height:18px}
+  .gamelist::-webkit-scrollbar-thumb,.detail::-webkit-scrollbar-thumb{min-height:56px;min-width:56px}
+  .fab{right:18px;bottom:18px;width:54px;height:54px;border-radius:14px;font-size:32px}
+  .fab svg{width:32px;height:32px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.001ms!important;animation-duration:.001ms!important}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brandline">
+    <div class="brand">NDS 金手指文件查看器</div>
+    <div class="header-actions">
+      <div class="enc-wrap"><label for="enc">文字编码</label>
+        <select id="enc" aria-label="文字编码">
+          <option value="auto">自动识别</option>
+          <option value="gbk">GBK / 简体</option>
+          <option value="utf-8">UTF-8</option>
+          <option value="big5">Big5 / 繁体</option>
+          <option value="shift_jis">Shift-JIS / 日文</option>
+        </select>
+      </div>
+      <div class="enc-wrap has-tip" data-tip="TT、SC 烧录卡应选择 GBK 编码。
+Wood、TWL++、模拟器应选择 UTF-8 编码。"><label for="exportEnc">导出编码</label>
+        <select id="exportEnc" aria-label="导出编码" aria-describedby="exportEncTip">
+          <option value="utf-8" selected="">UTF-8</option>
+          <option value="gbk">GBK</option>
+        </select>
+        <span id="exportEncTip" class="sr-only">TT、SC 烧录卡应选择 GBK 编码；Wood、TWL++、模拟器应选择 UTF-8 编码。</span>
+      </div>
+      <button class="btn" id="demoBtn">载入示例</button>
+      <button class="btn warn" id="exportBtn" disabled="" data-tip="">导出 .dat</button>
+      <button class="btn primary" id="openBtn">打开 .dat 文件</button>
+      <input type="file" id="fileInput" accept=".dat" hidden="">
+      <input type="file" id="romInput" accept=".nds" hidden="">
+      <input type="file" id="formRomInput" accept=".nds" hidden="">
+    </div>
+  </div>
+  <div class="filerow" id="filestats">
+    <span><span class="k">档案</span><span class="v" id="fName">未载入</span></span>
+    <span class="sep"></span>
+    <span><span class="k">游戏</span><span class="v" id="fGames">—</span></span>
+    <span class="sep"></span>
+    <span><span class="k">数据库标题</span><span class="v" id="fTitle">—</span></span>
+  </div>
+  <div class="brand-underline"></div>
+</header>
+
+<main>
+  <section class="pane left" id="leftPane">
+    <div class="pane-head">
+      <div class="pane-title">游戏索引</div>
+      <input class="search" id="search" placeholder="搜索游戏名 · 空格分隔多个词…" autocomplete="off">
+      <div class="count-line" id="countLine">等待载入档案</div>
+    </div>
+    <div class="gamelist" id="gamelist"></div>
+  </section>
+  <section class="pane right" id="rightPane">
+    <div class="detail" id="detail">
+      <div class="empty">
+        <div class="glyph">[ R4 · CHEATCODE ]</div>
+        <h2>打开一份 usrcheat.dat 开始查阅或编辑</h2>
+        <p>支持 DSTT / TT&amp;SC 与 Wood / TWiLight++ 使用的 R4 CheatCode 数据库。文件只在本地浏览器中处理，不会上传。可修改、删除、新增金手指后导出新的 .dat。</p>
+        <button class="btn primary" id="emptyDemo">载入示例</button>
+      </div>
+    </div>
+  </section>
+</main>
+<button id="addCheatFab" class="fab" type="button" title="新建游戏" aria-label="新建游戏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V20M4 12H20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"></path></svg></button>
+
+<script id="demo-data" type="application/json">{"id":"AUGE","crc":"0C567405","title":"0002U- 极品飞车 地下狂飙2【美】","enabled":false,"master":["00000000","01000000","00000000","00000000","00000000","00000000","00000000","00000000"],"items":[{"kind":"cheat","title":"强化点数(SELECT+R)","desc":"","enabled":false,"codes":["30010094","0000FBFE","36BD1812","FFFF0000","000000D2","00000000"]},{"kind":"cheat","title":"购物全解锁(SELECT)","desc":"","enabled":false,"codes":["30010094","0000FBFF","80BD1802","FFFFFFFF","84BD1812","FFFF0000","000000D2","00000000"]},{"kind":"cheat","title":"全赛车已购买(SELECT)","desc":"","enabled":false,"codes":["30010094","0000FBFF","1CBE1812","FFFF0000","1EBE1822","FF000000","000000D0","00000000"]},{"kind":"folder","title":"小游戏代码","desc":"","onehot":false,"items":[{"kind":"cheat","title":"[L+↑]心数回复","desc":"","enabled":false,"codes":["30010094","00007FFD","A8310A62","00000000","A8310AB2","00000000","E06C0000","00000000","E46C0000","00000000","000000D2","00000000"]},{"kind":"cheat","title":"[L+↑]大量积分","desc":"","enabled":false,"codes":["30010094","00007FFD","A8310A62","00000000","A8310AB2","00000000","9C6C0010","FFFF0000","000000D2","00000000"]}]}]}</script>
+<div class="export-tip" id="exportTip" aria-hidden="true"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ===== 常量与运行时状态 =====
+  // MARKERS / REV_MARKERS 对应文件头 0x4C 处的编码标记；ENC_RANGES 用于 GBK/Big5/Shift-JIS 反查表。
+  // state 集中保存缓冲区、解析缓存、脏标记、列表分页、选择集与导出编码等运行时数据。
+  const MARKERS = {
+    'd5534159':'gbk', 'f5534159':'big5', '75534159':'gbk', '55734159':'utf-8'
+  };
+  const REV_MARKERS = { 'gbk':'d5534159', 'big5':'f5534159', 'shift_jis':'75534159', 'utf-8':'55734159' };
+  const ENC_RANGES = {
+    gbk:[0x81,0xFE,0x40,0xFE], big5:[0xA1,0xF9,0x40,0x7E], shift_jis:[0x81,0xFC,0x40,0xFC]
+  };
+  const PAGE = 200;
+  const $ = id => document.getElementById(id);
+  const el = {
+    enc:$('enc'), exportEnc:$('exportEnc'), open:$('openBtn'), file:$('fileInput'), demo:$('demoBtn'), demo2:$('emptyDemo'),
+    export:$('exportBtn'), exportTip:$('exportTip'),
+    fName:$('fName'), fGames:$('fGames'), fTitle:$('fTitle'),
+    search:$('search'), count:$('countLine'), list:$('gamelist'), detail:$('detail'), left:$('leftPane'),
+    fab:$('addCheatFab'), romInput:$('romInput'), formRomInput:$('formRomInput')
+  };
+  let state = {
+    buf:null, dv:null, u8:null, enc:'', encAuto:'', games:[], filtered:[], shown:PAGE, selected:null,
+    currentGame:null, cache:new Map(), baseSig:new Map(), exported:false, added:false, demo:false, dirty:new Set(), removed:new Map(), encTables:new Map(),
+    gameByOff:new Map(), nodeCache:new Map(), folderOpen:new WeakMap(),
+    exportEnc:'utf-8', itemSeq:0, selectedItems:new Set(), itemIndex:new Map(), newGameSeq:0,
+    activeCheat:null
+  };
+  // NDS 按键位：用于金手指详情面板的热键勾选与代码中的 94000130 条件码互转
+  const HOTKEYS=[
+    ['L',0x0200],['R',0x0100],['X',0x0400],['Y',0x0800],['A',0x0001],['B',0x0002],
+    ['上',0x0040],['下',0x0080],['左',0x0020],['右',0x0010],['STA',0x0008],['SEL',0x0004]
+  ];
+  // 从 94000130 条件码还原勾选热键：下一码字为按键按下的反码。
+  function hotkeysFromCodes(codes){
+    const out=new Set();
+    (codes||[]).forEach((c,i)=>{
+      if (!/^94000130$/i.test(c)) return;
+      const nx=(codes[i+1]||'').slice(0,4);
+      if (!/^[0-9A-F]{4}$/i.test(nx)) return;
+      const pressed=(~parseInt(nx,16)) & 0xFFFF;
+      HOTKEYS.forEach(([k,bit])=>{ if (pressed & bit) out.add(k); });
+    });
+    return out;
+  }
+  function applyHotkeysToCodes(codes, selected){
+    let mask=0; HOTKEYS.forEach(([k,bit])=>{ if (selected.has(k)) mask|=bit; });
+    const inv=(~mask & 0xFFFF).toString(16).toUpperCase().padStart(4,'0');
+    const out=(codes||[]).slice();
+    const i=out.findIndex(c=>/^94000130$/i.test(c));
+    if (i>=0 && i+1<out.length) out[i+1]=inv+out[i+1].slice(4);
+    else out.unshift('94000130', inv+'0000');
+    return out;
+  }
+
+  let formRomTarget = null; // 表单内“匹配 ROM”的目标：{ g, f }，取消前不入索引
+  const align4 = p => (p + 3) & ~3;
+  const hex = n => n.toString(16).padStart(2,'0');
+  const nextItemId = () => 'i' + (++state.itemSeq);
+  function assignIds(items){
+    for (const it of items){
+      it._id = nextItemId();
+      if (it.kind === 'folder') assignIds(it.items || []);
+    }
+  }
+  // ===== 编码与字符串读写 =====
+  // TextDecoder 处理 UTF-8；GBK / Big5 / Shift-JIS 通过双字节区间的 char→bytes 反查表编码。
+  function markerHex(dv){ return [0x4c,0x4d,0x4e,0x4f].map(i=>hex(dv.getUint8(i))).join(''); }
+  function detectEnc(dv){ return MARKERS[markerHex(dv)] || 'utf-8'; }
+  function decode(bytes, enc){
+    try { return new TextDecoder(enc).decode(bytes); }
+    catch(_) { try { return new TextDecoder('utf-8').decode(bytes); } catch(__){ return ''; } }
+  }
+  function cstr(dv, p){
+    const u8 = (dv === state.dv && state.u8) ? state.u8
+             : new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    let e = u8.indexOf(0, p);
+    if (e < 0) e = u8.length;
+    return [p, Math.min(e + 1, u8.length)];
+  }
+  function strAt(dv, p, q, enc){ return decode(new Uint8Array(dv.buffer, dv.byteOffset + p, q - p - 1), enc); }
+
+  function getEncTable(enc){
+    if (state.encTables.has(enc)) return state.encTables.get(enc);
+    const map = new Map();
+    const dec = new TextDecoder(enc, {fatal:false});
+    const r = ENC_RANGES[enc] || ENC_RANGES.gbk;
+    const buf = new Uint8Array(2);
+    for (let a=r[0]; a<=r[1]; a++) for (let b=r[2]; b<=r[3]; b++){
+      buf[0]=a; buf[1]=b;
+      const s = dec.decode(buf);
+      if (s.length===1 && s.charCodeAt(0)!==0xFFFD && s.charCodeAt(0)>=0x80 && !map.has(s)) map.set(s,[a,b]);
+    }
+    state.encTables.set(enc, map);
+    return map;
+  }
+  function warmEncTable(enc){
+    if (enc === 'utf-8' || state.encTables.has(enc)) return;
+    const run = () => getEncTable(enc);
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 1200 });
+    else setTimeout(run, 0);
+  }
+  function encodeStr(str, enc){
+    if (enc === 'utf-8') return new TextEncoder().encode(str);
+    const table = getEncTable(enc);
+    const out = [];
+    for (const ch of str){
+      const cp = ch.codePointAt(0);
+      if (cp < 0x80) out.push(cp);
+      else if (table.has(ch)) { const p=table.get(ch); out.push(p[0],p[1]); }
+      else out.push(0x3F);
+    }
+    return new Uint8Array(out);
+  }
+
+  class Writer {
+    constructor(){ this.parts=[]; this.len=0; }
+    u8(v){ const b=new Uint8Array([v&255]); this.parts.push(b); this.len++; return this; }
+    u16(v){ const b=new Uint8Array(2); new DataView(b.buffer).setUint16(0,v&65535,true); this.parts.push(b); this.len+=2; return this; }
+    u32(v){ const b=new Uint8Array(4); new DataView(b.buffer).setUint32(0,v>>>0,true); this.parts.push(b); this.len+=4; return this; }
+    bytes(a){ this.parts.push(a); this.len+=a.length; return this; }
+    z(){ return this.u8(0); }
+    align(){ while(this.len%4) this.u8(0); return this; }
+    result(){ const out=new Uint8Array(this.len); let p=0; for(const x of this.parts){ out.set(x,p); p+=x.length; } return out; }
+  }
+
+  // ===== R4 CheatCode 解析 =====
+  // 游戏块结构：NUL 结尾标题（4 字节对齐）→ u16 展开后条目总数 → u16 启用标记 → 8 个 u32 主码 → 条目序列。
+  function readGameHeader(dv, off, end, enc){
+    const [ts, after] = cstr(dv, off);
+    let q = align4(after);
+    const nflat = dv.getUint16(q, true);
+    const flag = dv.getUint16(q + 2, true);
+    q += 4;
+    const master = [];
+    for (let i = 0; i < 8; i++){ master.push(dv.getUint32(q, true).toString(16).toUpperCase().padStart(8,'0')); q += 4; }
+    return { title:strAt(dv, ts, after, enc), nflat, enabled:flag === 0xF000, master, start:q };
+  }
+  // 条目：[u16 数量][u16 类型]，后接标题/说明；type 0x1000/0x1100 为分组，其余为代码项。
+  // 分组递归读取，flattenCount() 把子项计入游戏头的“展开后总数”。
+  function readItem(dv, p, enc, end){
+    if (p + 4 > end) return [null, p];
+    const count = dv.getUint16(p, true), typ = dv.getUint16(p + 2, true);
+    p += 4;
+    const [ts, q1] = cstr(dv, p);
+    const [ds, q2] = cstr(dv, q1);
+    p = align4(q2);
+    const title = strAt(dv, ts, q1, enc), desc = strAt(dv, ds, q2, enc);
+    if (typ === 0x1000 || typ === 0x1100){
+      const items = [];
+      for (let i = 0; i < count; i++){
+        const [kid, np] = readItem(dv, p, enc, end);
+        if (!kid || np <= p) break;
+        items.push(kid); p = np;
+      }
+      return [{ kind:'folder', title, desc, onehot:typ === 0x1100, items, _id:nextItemId() }, p];
+    }
+    const n = (p + 4 <= end) ? dv.getUint32(p, true) : 0;
+    p += 4;
+    const codes = [];
+    for (let i = 0; i < Math.min(n, 8192) && p + 4 <= end; i++){
+      codes.push(dv.getUint32(p, true).toString(16).toUpperCase().padStart(8,'0')); p += 4;
+    }
+    return [{ kind:'cheat', title, desc, enabled:typ === 0x100, codes, _id:nextItemId() }, p];
+  }
+  function flattenCount(it){
+    if (it.kind !== 'folder') return 1;
+    return 1 + it.items.reduce((s,x) => s + flattenCount(x), 0);
+  }
+  function readGame(g, noCache){
+    if (state.demo && (!g || g.off === 0)) return state.demoGame;
+    if (!noCache && state.cache.has(g.off)) return state.cache.get(g.off);
+    const dv = state.dv, end = g.end;
+    const h = readGameHeader(dv, g.off, end, state.enc);
+    let p = h.start, read = 0;
+    const items = [];
+    while (read < h.nflat && p < end){
+      const [it, np] = readItem(dv, p, state.enc, end);
+      if (!it || np <= p) break;
+      items.push(it); p = np; read += flattenCount(it);
+    }
+    const res = { off:g.off, id:g.id, crc:g.crc, title:h.title, enabled:h.enabled, master:h.master, items, read, expect:h.nflat };
+    if (!noCache){
+      state.cache.set(g.off, res);
+      if (!state.baseSig.has(g.off) && !String(g.off).startsWith('new_')) state.baseSig.set(g.off, gameSig(res));
+    }
+    return res;
+  }
+  function buildIndex(){
+    const dv = state.dv;
+    if (dv.byteLength < 0x100 || dv.getUint8(0) !== 0x52) throw new Error('文件头不是 R4 CheatCode 格式');
+    const enc = state.enc, entries = [];
+    let p = 0x100;
+    while (p + 16 <= dv.byteLength){
+      let zero = true;
+      for (let i = 0; i < 16; i++){ if (dv.getUint8(p + i) !== 0){ zero = false; break; } }
+      if (zero) break;
+      const id = decode(new Uint8Array(dv.buffer, dv.byteOffset + p, 4), 'utf-8').replace(/[^A-Za-z0-9]/g,'');
+      let crc = '';
+      for (let i = 7; i >= 4; i--) crc += hex(dv.getUint8(p + i));
+      const off = dv.getUint32(p + 8, true);
+      if (off < 0x100 || off >= dv.byteLength) break;
+      entries.push({ id, crc:crc.toUpperCase(), off, end:0, title:'', titleLower:'' });
+      p += 16;
+    }
+    for (let i = 0; i < entries.length; i++){
+      entries[i].end = (i + 1 < entries.length) ? entries[i+1].off : dv.byteLength;
+      try { entries[i].title = readGameHeader(dv, entries[i].off, entries[i].end, enc).title; }
+      catch(_) { entries[i].title = ''; }
+      entries[i].titleLower = entries[i].title.toLowerCase();
+    }
+    return entries;
+  }
+
+  // ---------- serialization ----------
+  // ===== 序列化与导出 =====
+  // 写出时按目标编码重新生成标题/说明字节；跨编码导出会整库重序列化，避免混编码乱码。
+  function writeItem(w, it, enc){
+    const tb = encodeStr(it.title||'', enc), db = encodeStr(it.desc||'', enc);
+    const metaLen = align4(tb.length + 1 + db.length + 1);
+    if (it.kind === 'folder'){
+      w.u16(Math.min(it.items.length, 65535));
+      w.u16(it.onehot ? 0x1100 : 0x1000);
+      w.bytes(tb).z().bytes(db).z().align();
+      for (const kid of it.items) writeItem(w, kid, enc);
+    } else {
+      const words = (it.codes||[]).map(x => parseInt(x,16) || 0);
+      const size = metaLen + 8 + words.length*4;
+      w.u16(Math.min(Math.floor((size-1)/4), 65535));
+      w.u16(it.enabled ? 0x100 : 0x0000);
+      w.bytes(tb).z().bytes(db).z().align();
+      w.u32(words.length);
+      for (const v of words) w.u32(v);
+    }
+  }
+  function serializeGame(g, enc){
+    const w = new Writer();
+    const tb = encodeStr(g.title||'', enc);
+    w.bytes(tb).z().align();
+    w.u16(Math.min(g.items.reduce((s,x)=>s+flattenCount(x),0), 65535));
+    w.u16(g.enabled ? 0xF000 : 0x0000);
+    for (const m of g.master||[]) w.u32(parseInt(m,16) || 0);
+    for (const it of g.items) writeItem(w, it, enc);
+    return w.result();
+  }
+  function collectTexts(g, out){
+    out.push(g.title || '');
+    const walk = items => {
+      for (const it of items){
+        out.push(it.title || '', it.desc || '');
+        if (it.kind === 'folder') walk(it.items || []);
+      }
+    };
+    walk(g.items || []);
+    return out;
+  }
+  function unsupportedChars(texts, enc){
+    if (enc === 'utf-8') return [];
+    const table = getEncTable(enc), bad = new Set();
+    for (const s of texts){
+      if (!s) continue;
+      for (const ch of s){
+        if (ch.codePointAt(0) >= 0x80 && !table.has(ch)) bad.add(ch);
+      }
+    }
+    return [...bad];
+  }
+  // 导出前把已修改游戏保留在缓存中，未修改游戏可按源缓冲重读；删除记录只写索引表，不写游戏块。
+  function exportDat(){
+    if (!state.buf) return;
+    const enc = state.exportEnc;
+    const convertAll = enc !== state.enc;
+    if (!state.dirty.size && !state.removed.size && !convertAll) return;
+    const n = state.games.length;
+    const [ts, q1] = cstr(state.dv, 0x10);
+    const dbTitle = strAt(state.dv, ts, Math.min(q1, 0x4c), state.enc);
+
+    // 预检：GBK 无法表示的字符需要提示，避免静默丢失内容
+    const texts = [dbTitle];
+    if (convertAll){
+      for (const g of state.games) collectTexts(readGame(g, !state.dirty.has(g.off)), texts);
+    } else {
+      for (const g of state.games) if (state.dirty.has(g.off)) collectTexts(readGame(g), texts);
+    }
+    const bad = unsupportedChars(texts, enc);
+    if (bad.length){
+      const sample = bad.slice(0, 16).join(' ');
+      const msg = `目标编码 ${enc.toUpperCase()} 无法表示 ${bad.length} 个字符：${sample}${bad.length > 16 ? ' …' : ''}。\n继续导出会用 ? 替换这些字符，建议改用 UTF-8。是否继续？`;
+      if (!confirm(msg)) return;
+    }
+
+    const idx = new Uint8Array((n+1)*16);
+    const idv = new DataView(idx.buffer);
+    let off = 0x100 + idx.length;
+    const blocks = [];
+    for (let i=0; i<n; i++){
+      const g = state.games[i];
+      for (let j=0; j<4; j++) idx[i*16+j] = (g.id||'    ').charCodeAt(j) || 0x20;
+      let crc = g.crc||'00000000';
+      for (let j=0, k=6; j<4; j++, k-=2) idx[i*16+4+j] = parseInt(crc.slice(k,k+2),16);
+      idv.setUint32(i*16+8, off, true);
+      const dirty = state.dirty.has(g.off);
+      const block = (convertAll || dirty)
+        ? serializeGame(readGame(g, convertAll && !dirty), enc)
+        : new Uint8Array(state.buf.slice(g.off, g.end));
+      blocks.push(block); off += block.length;
+    }
+    const header = new Uint8Array(state.buf.slice(0,0x100));
+    const tb = encodeStr(dbTitle, enc);
+    header.fill(0, 0x10, 0x4c);
+    header.set(tb.subarray(0, 0x4b), 0x10);
+    const mk = (REV_MARKERS[enc]||'55734159').match(/../g);
+    for (let i=0;i<4;i++) header[0x4c+i] = parseInt(mk[i],16);
+    let total = header.length + idx.length;
+    for (const b of blocks) total += b.length;
+    const out = new Uint8Array(total);
+    let p=0; out.set(header,p); p+=header.length; out.set(idx,p); p+=idx.length;
+    for (const b of blocks){ out.set(b,p); p+=b.length; }
+    downloadBinary(out, `usrcheat_${enc}.dat`);
+    state.exported = true;
+    setUnsaved(false);
+  }
+
+  // ---------- state / UI ----------
+  function setFileInfo(name, count, title){
+    el.fName.textContent = name; el.fGames.textContent = String(count);
+    el.fTitle.textContent = title;
+  }
+  function updateDirtyUI(){
+    const convertOnly = !!state.buf && state.exportEnc !== state.enc;
+    const changed = state.dirty.size + state.removed.size;
+    el.export.disabled = (!state.buf || (changed === 0 && !convertOnly));
+    // 按钮文案固定、宽度恒定；改了哪些游戏只在鼠标停留 2 秒的提示里显示
+    const lines = [];
+    if (state.dirty.size){
+      lines.push(`${state.dirty.size} 款已修改：`);
+      state.dirty.forEach(off => {
+        const g = state.gameByOff.get(String(off));
+        lines.push('· ' + (g ? g.title : `已删除的条目 #${off}`));
+      });
+    }
+    if (state.removed.size){
+      lines.push(`${state.removed.size} 款已删除：`);
+      state.removed.forEach(rec => lines.push('· ' + (rec.game.title || '(无标题)')));
+    }
+    if (convertOnly){
+      const names = {gbk:'GBK','utf-8':'UTF-8',big5:'Big5',shift_jis:'Shift-JIS'};
+      lines.push(`编码转换：${names[state.enc] || state.enc} → ${names[state.exportEnc] || state.exportEnc}`);
+    }
+    el.export.dataset.tip = lines.join('\n');
+    if (el.exportTip.classList.contains('show')) el.exportTip.textContent = el.export.dataset.tip;
+  }
+  // 把标题拆成：主标题 / 【语言】标记 / 后续内容。
+  // 只处理第一处连续的全角方括号，后面的 [Xzonn] 之类仍属于第二行内容。
+  // ===== 左侧游戏列表渲染 =====
+  // 标题三段式拆分仅用于界面显示：主标题 / 【语言标记】 / 后续版本说明。
+  // 原始 g.title 不改写；搜索、导出仍使用完整标题。
+  function splitGameTitle(title){
+    const src = title || '(无标题)';
+    const m = /^([\s\S]*?)((?:【[^】]*】)+)([\s\S]*)$/.exec(src);
+    if (!m || !m[1].trim()) return { main:src, lang:'', sub:'', oMain:0, oLang:0, oSub:0 };
+    const lead = m[3].length - m[3].replace(/^\s+/, '').length;
+    return {
+      main:m[1], lang:m[2], sub:m[3].trim(),
+      oMain:0, oLang:m[1].length, oSub:m[1].length + m[2].length + lead
+    };
+  }
+  function matchRanges(title, terms){
+    const lower = title.toLowerCase(), hits = [];
+    for (const t of terms){
+      if (!t) continue;
+      let from = 0, i;
+      while ((i = lower.indexOf(t, from)) >= 0){ hits.push([i, i + t.length]); from = i + t.length; }
+    }
+    if (!hits.length) return hits;
+    hits.sort((a,b) => a[0] - b[0]);
+    const merged = [];
+    for (const h of hits){
+      const last = merged[merged.length - 1];
+      if (last && h[0] <= last[1]) last[1] = Math.max(last[1], h[1]);
+      else merged.push(h.slice());
+    }
+    return merged;
+  }
+  function renderHighlight(host, text, offset, ranges){
+    if (!text){ host.replaceChildren(); return; }
+    if (!ranges.length){ host.textContent = text; return; }
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    for (const [s, e] of ranges){
+      const a = Math.max(s - offset, 0), b = Math.min(e - offset, text.length);
+      if (b <= a || a < pos) continue;
+      if (a > pos) frag.appendChild(document.createTextNode(text.slice(pos, a)));
+      const m = document.createElement('mark'); m.textContent = text.slice(a, b); frag.appendChild(m);
+      pos = b;
+    }
+    if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
+    host.replaceChildren(frag);
+  }
+  function syncGameNode(g, b){
+    const r = b._refs;
+    const id = g.id || '----', title = g.title || '(无标题)', meta = `CRC ${g.crc}`;
+    const terms = state.terms || [];
+    const p = splitGameTitle(title);
+    const key = title + '\u0000' + terms.join('\u0000');
+    b.classList.toggle('no-sub', !p.sub);
+    if (r.hlKey !== key){
+      r.hlKey = key;
+      const ranges = matchRanges(title, terms);
+      renderHighlight(r.titleText, p.main, p.oMain, ranges);
+      renderHighlight(r.lang, p.lang, p.oLang, ranges);
+      renderHighlight(r.sub, p.sub, p.oSub, ranges);
+    }
+    if (r.gid.textContent !== id) r.gid.textContent = id;
+    if (r.meta.textContent !== meta) r.meta.textContent = meta;
+    let d = r.dirty;
+    if (state.dirty.has(g.off)){
+      if (!d){ d = document.createElement('span'); d.className = 'dirty-mark'; d.textContent = '●'; d.title = '与原文件相比有修改'; b.appendChild(d); r.dirty = d; }
+    } else if (d){ d.remove(); r.dirty = null; }
+  }
+  function updateGameNode(g){
+    const b = state.nodeCache.get(g.off);
+    if (b) syncGameNode(g, b);
+  }
+  // 修改标记：与载入时的原始内容逐项对比，内容一样（比如改了又撤回）就不算修改。
+  // 新建 / 副本游戏没有原始内容，始终算修改。
+  function gameSig(g){
+    const tree = arr => (arr || []).map(it => it.kind === 'folder'
+      ? ['F', it.title || '', it.desc || '', !!it.onehot, tree(it.items)]
+      : ['C', it.title || '', it.desc || '', !!it.enabled, (it.codes || []).join(' ')]);
+    return JSON.stringify([g.title || '', g.id || '', g.crc || '', (g.master || []).join(' '), !!g.enabled, tree(g.items)]);
+  }
+  function parsedOf(g){
+    if (state.demo && state.demoGame && String(g.off) === '0') return state.demoGame;
+    return state.cache.get(g.off) || (g.items ? g : null);
+  }
+  function markDirty(g){
+    const base = state.baseSig.get(g.off), cur = parsedOf(g);
+    if (base !== undefined && cur && gameSig(cur) === base) state.dirty.delete(g.off);
+    else state.dirty.add(g.off);
+    // 所有游戏都回到原样、且这次载入后还没导出过 → 不再算“有未导出修改”
+    refreshUnsaved();
+    updateDirtyUI(); updateGameNode(g);
+  }
+  function refreshUnsaved(){
+    setUnsaved(!!(state.dirty.size || state.removed.size || state.exported || state.added));
+  }
+  // ===== 未导出提醒 =====
+  // unsaved：上次导出 / 载入之后是否又有改动。导出成功后清零；示例模式不能导出，不提醒。
+  const baseTitle = document.title;
+  function setUnsaved(v){
+    state.unsaved = !!v && !state.demo;
+    document.title = (state.unsaved ? '● ' : '') + baseTitle;
+  }
+  function confirmDiscard(){
+    return !state.unsaved || confirm('当前有尚未导出的修改，继续将丢失这些修改。\n确定继续吗？');
+  }
+  window.addEventListener('beforeunload', e => {
+    if (!state.unsaved) return;
+    e.preventDefault(); e.returnValue = '';
+  });
+
+  // ===== 统一撤销 / 重做 =====
+  // 每款游戏一条历史：每一步记录修改前后的条目树快照（对象引用 + 字段值），撤销/重做时原地还原，
+  // 条目对象身份不变（_id、分组展开状态等都能保留）。覆盖：拖动/菜单/快捷键移动、批量移动、删除、
+  // 新建金手指/分组、表单保存、右侧面板的名称/注释/代码/热键/启用/单选编辑。
+  const HIST_MAX = 100, EDIT_MERGE_MS = 1500;
+  // 全局一条历史（按操作先后），撤销某款游戏的操作时会自动切换到那款游戏。
+  // 条目类型：tree = 金手指列表快照；fn = 自带 undo/redo 的操作（删除游戏、改游戏信息）
+  const hist = { undo:[], redo:[], clear(){ this.undo.length = 0; this.redo.length = 0; } };
+  function pushHist(e){
+    e.t = Date.now();
+    hist.undo.push(e); if (hist.undo.length > HIST_MAX) hist.undo.shift();
+    hist.redo.length = 0;
+    return e;
+  }
+  // 游戏信息：同时写回解析后的游戏对象和左侧索引条目（导出索引用的是后者）
+  const GAME_FIELDS = ['title','id','crc','master','enabled'];
+  function gameTargets(g){
+    const ix = state.games.find(x => x.off === g.off) || (state.removed.get(g.off) || {}).game;
+    return ix && ix !== g ? [g, ix] : [g];
+  }
+  function captureGame(g){
+    const o = {}; for (const k of GAME_FIELDS) o[k] = Array.isArray(g[k]) ? g[k].slice() : g[k]; return o;
+  }
+  function applyGame(g, snap){
+    for (const o of gameTargets(g)){
+      for (const k of GAME_FIELDS) if (k in o || snap[k] !== undefined) o[k] = Array.isArray(snap[k]) ? snap[k].slice() : snap[k];
+      if (typeof o.title === 'string') o.titleLower = o.title.toLowerCase();
+    }
+    markDirty(gameTargets(g)[1] || g);
+  }
+  // 修改游戏信息并记入历史
+  function commitGame(g, label, mutate){
+    const before = captureGame(g);
+    mutate();
+    const after = captureGame(g);
+    if (JSON.stringify(before) === JSON.stringify(after)) return null;
+    applyGame(g, after); // 同步到索引条目
+    const e = pushHist({ kind:'fn', label, g,
+      undo: () => { applyGame(g, before); },
+      redo: () => { applyGame(g, after); } });
+    return e;
+  }
+  function captureTree(arr){
+    return (arr || []).map(it => ({
+      it,
+      f: it.kind === 'folder'
+        ? { title:it.title, desc:it.desc, onehot:it.onehot }
+        : { title:it.title, desc:it.desc, enabled:it.enabled, codes:(it.codes || []).slice() },
+      kids: it.kind === 'folder' ? captureTree(it.items) : null
+    }));
+  }
+  function applyTree(arr, snap){
+    arr.splice(0, arr.length, ...snap.map(s => s.it));
+    for (const s of snap){
+      Object.assign(s.it, s.f);
+      if (s.f.codes) s.it.codes = s.f.codes.slice();
+      if (s.kids) applyTree(s.it.items, s.kids);
+    }
+  }
+  const treeSig = snap => JSON.stringify(snap.map(s => [s.it._id, s.f, s.kids ? JSON.parse(treeSig(s.kids)) : null]));
+  // 执行一次修改并记入历史；没有实际变化则不记录。返回记录的条目（无变化返回 null）
+  function commit(g, label, mutate, mergeKey){
+    const h = hist;
+    const top = h.undo[h.undo.length - 1];
+    const merge = mergeKey && top && top.kind === 'tree' && top.g === g && top.key === mergeKey && Date.now() - top.t < EDIT_MERGE_MS && !h.redo.length;
+    const before = merge ? top.before : captureTree(g.items);
+    mutate();
+    const after = captureTree(g.items);
+    if (treeSig(before) === treeSig(after)){ if (merge) h.undo.pop(); return null; }
+    let e;
+    if (merge){ e = top; e.after = after; e.t = Date.now(); }
+    else {
+      e = pushHist({ kind:'tree', g, label, before, after, key:mergeKey || null });
+    }
+    markDirty(g);
+    return e;
+  }
+  // 切到某款游戏（撤销它的操作前），保持对象身份不变
+  function focusGame(g){
+    if (!g || g.kind === 'gone') return;
+    if (state.currentGame && state.currentGame.off === g.off) return;
+    const ix = state.games.find(x => x.off === g.off);
+    if (ix) selectGame(ix);
+  }
+  function stepHistory(dir){
+    const h = hist;
+    const from = dir < 0 ? h.undo : h.redo, to = dir < 0 ? h.redo : h.undo;
+    const e = from.pop();
+    if (!e){ showToast(dir < 0 ? '没有可撤销的操作' : '没有可重做的操作', null, 1500); return false; }
+    if (e.kind === 'fn'){
+      (dir < 0 ? e.undo : e.redo)();
+    } else {
+      const g = e.g;
+      focusGame(g);
+      applyTree(g.items, dir < 0 ? e.before : e.after);
+      for (const id of [...state.selectedItems]) if (!state.itemIndex.has(id)) state.selectedItems.delete(id);
+      markDirty(g);
+      if (state.currentGame === g) refresh();
+    }
+    to.push(e);
+    if (dir < 0) showToast(`已撤销：${e.label}`, () => stepHistory(1), 4000, '重做');
+    else showToast(`已重做：${e.label}`, () => stepHistory(-1), 4000, '撤销');
+    return true;
+  }
+  // 撤销提示里的按钮：只有这一步仍是最近一步时才撤销，避免误撤别的操作
+  function undoToast(g, e, text){
+    if (!e) return;
+    showToast(text, () => { if (hist.undo[hist.undo.length - 1] === e) stepHistory(-1); }, 5000);
+  }
+  function resetListState(){
+    state.nodeCache.clear();
+    state.removed.clear();
+    state.gameByOff = new Map(state.games.map(g => [String(g.off), g]));
+    state.selected = null; state.currentGame = null; state.shown = PAGE;
+    state.selectedItems.clear(); state.itemIndex.clear();
+  }
+  // ===== 文件载入与检索 =====
+  // 导入时导出编码自动跟随源文件实际编码（GBK→GBK，其他→UTF-8）。
+  function loadBuffer(buf, name){
+    if (!confirmDiscard()) return;
+    state.buf = buf; state.dv = new DataView(buf);
+    state.u8 = new Uint8Array(buf); state.demo = false;
+    const auto = detectEnc(state.dv);
+    state.encAuto = auto;
+    state.enc = el.enc.value === 'auto' ? auto : el.enc.value;
+    // 导出编码自动跟随所导入文件的实际编码：GBK 库 → GBK，UTF-8 库 → UTF-8。
+    // Big5 / Shift-JIS 等没有对应导出选项，统一回退 UTF-8。
+    state.exportEnc = auto === 'gbk' ? 'gbk' : 'utf-8';
+    el.exportEnc.value = state.exportEnc;
+    state.games = buildIndex();
+    state.cache.clear(); state.dirty.clear(); state.baseSig = new Map(); state.exported = false; state.added = false; resetListState();
+    const [ts, q1] = cstr(state.dv, 0x10);
+    const dbTitle = strAt(state.dv, ts, Math.min(q1, 0x4c), state.enc);
+    setFileInfo(name, state.games.length, dbTitle);
+    warmEncTable(state.enc);
+    hist.clear(); setUnsaved(false);
+    updateDirtyUI(); applySearch(); showEmptyResult();
+  }
+  function loadDemo(){
+    if (!confirmDiscard()) return;
+    const data = JSON.parse($('demo-data').textContent);
+    state.demo = true; data.off = 0; state.demoGame = data;
+    assignIds(data.items || []); state.selectedItems.clear(); state.itemIndex.clear();
+    state.dv = null; state.buf = null; state.u8 = null;
+    state.cache.clear(); state.dirty.clear(); state.baseSig = new Map([[0, gameSig(data)]]); state.exported = false; state.added = false;
+    state.games = [{ id:data.id, crc:data.crc, off:0, end:0, title:data.title }];
+    resetListState();
+    setFileInfo('内置示例 · 极品飞车 地下狂飙2', 1, '示例档案');
+    hist.clear(); setUnsaved(false);
+    updateDirtyUI(); applySearch(); showEmptyResult();
+  }
+  function showEmptyResult(){
+    // 空结果态必须清空选中引用，否则取消新建后再次点击同一游戏会被 selectGame 的“已选中”判断跳过
+    state.selected = null; state.currentGame = null; state.activeCheat = null;
+    state.selectedItems.clear(); state.itemIndex.clear(); setActive();
+    el.detail.innerHTML = '<div class="empty"><div class="glyph">[ SELECT A GAME ]</div><h2>从左侧索引中选择一款游戏</h2><p>每项右侧有编辑、删除和排序按钮；可在游戏或文件夹内新增金手指。完成后点顶部「导出 .dat」保存。</p></div>';
+  }
+  // 多词检索：空格分词、AND 匹配、不区分大小写、词序无关；空词返回完整列表。
+  // 命中范围写回 state.terms，供列表渲染时标黄。
+  function applySearch(){
+    const terms = el.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    state.terms = terms;
+    if (!terms.length){ state.filtered = state.games.slice(); }
+    else {
+      state.filtered = state.games.filter(g => {
+        const title = g.titleLower !== undefined ? g.titleLower : (g.title || '').toLowerCase();
+        return terms.every(t => title.includes(t));
+      });
+    }
+    state.shown = PAGE; renderList(); el.list.scrollTop = 0;
+  }
+  function gameButton(g){
+    let b = state.nodeCache.get(g.off);
+    if (b) return b;
+    b = document.createElement('div');
+    b.className = 'game'; b.tabIndex = 0; b.setAttribute('role', 'button'); b.dataset.off = String(g.off);
+    const left = document.createElement('span'); left.className = 'g-left';
+    const gid = document.createElement('span'); gid.className = 'gid';
+    const lang = document.createElement('span'); lang.className = 'glang';
+    left.append(gid, lang);
+    const right = document.createElement('span'); right.className = 'g-right';
+    const title = document.createElement('span'); title.className = 'gtitle';
+    const titleText = document.createElement('span'); titleText.className = 'gtitle-text'; title.appendChild(titleText);
+    const sub = document.createElement('span'); sub.className = 'gsub';
+    const meta = document.createElement('span'); meta.className = 'gmeta';
+    right.append(title, sub, meta);
+    const del = document.createElement('button'); del.className = 'game-del'; del.type = 'button';
+    del.title = '删除这款游戏及其全部金手指'; del.setAttribute('aria-label', '删除这款游戏');
+    del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    b.append(left, right, del);
+    b._refs = { gid, lang, title, titleText, sub, meta, dirty:null, del, hlKey:null };
+    state.nodeCache.set(g.off, b);
+    return b;
+  }
+  function renderList(){
+    const list = state.filtered, n = Math.min(state.shown, list.length);
+    el.count.textContent = list.length ? `共 ${list.length} 款 · 显示前 ${n}` : '没有匹配的游戏';
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < n; i++){
+      const g = list[i], b = gameButton(g);
+      syncGameNode(g, b);
+      b.classList.toggle('active', state.selected === g.off);
+      frag.appendChild(b);
+    }
+    const top = el.list.scrollTop;
+    el.list.replaceChildren(frag);
+    el.list.scrollTop = top;
+  }
+  function setActive(){
+    for (const b of el.list.children){
+      if (b.classList && b.classList.contains('game')) b.classList.toggle('active', b.dataset.off === String(state.selected));
+    }
+  }
+  function selectGame(g){
+    if (state.selected === g.off && state.currentGame && state.currentGame.off === g.off) return;
+    state.selected = g.off; state.selectedItems.clear(); state.activeCheat = null;
+    const game = readGame(g); state.currentGame = game;
+    setActive(); renderDetail(game, false);
+  }
+
+  // ---------- editing ----------
+  function parseCodes(text){
+    const out = [];
+    for (const tok of text.toUpperCase().split(/[\s,]+/).filter(Boolean)){
+      if (!/^[0-9A-F]{1,8}$/.test(tok)) return null;
+      out.push(tok.padStart(8,'0'));
+    }
+    return out;
+  }
+  function codesText(codes){
+    const lines = [];
+    for (let i=0;i<codes.length;i+=2) lines.push(codes.slice(i,i+2).join(' '));
+    return lines.join('\n');
+  }
+  function refresh(){
+    if (!state.currentGame) return;
+    const top = el.detail.scrollTop;
+    renderDetail(state.currentGame, true);
+    el.detail.scrollTop = top;
+  }
+  // 烧录卡场景不支持子分组：只列出游戏根目录下的一级分组作为移动目标
+  // ===== 分组与批量操作 =====
+  // 烧录卡场景不支持子分组：allFolders() 只返回一级分组，移动目标为根目录或任意一级分组。
+  function allFolders(g){
+    const out = [];
+    for (const it of (g.items || [])){
+      if (it.kind === 'folder') out.push({ item:it, arr:g.items, path:(it.title || '未命名') });
+    }
+    return out;
+  }
+  // 从原数组移除后追加到目标数组；支持根目录 g.items 与一级分组 .items。
+  function moveObjectsTo(g, items, targetArr){
+    let moved = 0;
+    const walk = arr => {
+      for (let i = arr.length - 1; i >= 0; i--){
+        const it = arr[i];
+        if (items.indexOf(it) >= 0){ arr.splice(i, 1); moved++; }
+        else if (it.kind === 'folder') walk(it.items || []);
+      }
+    };
+    const e = commit(g, `移动 ${items.length} 项`, () => {
+      walk(g.items);
+      for (const it of items) if (targetArr.indexOf(it) < 0) targetArr.push(it);
+    });
+    if (e){ refresh(); undoToast(g, e, `已移动 ${items.length} 项`); }
+    return moved;
+  }
+  function allSelected(){
+    const refs = [...state.itemIndex.values()];
+    return refs.length > 0 && refs.every(r => state.selectedItems.has(r.item._id));
+  }
+  function updateBatchUI(){
+    // 顶部“全选”按钮：全选态显示“取消”，其余状态显示“全选”（min-width 固定宽度）
+    const btn = document.querySelector('.selAllBtn');
+    if (btn) btn.textContent = allSelected() ? '取消' : '全选';
+    // 批量“移动 / 删除”：与“移动”一致，只要有多选（至少一项）就展开
+    const moveBtn = document.querySelector('.batchMoveBtn');
+    if (moveBtn) moveBtn.classList.toggle('show', state.selectedItems.size > 0);
+    const delBtn = document.querySelector('.batchDelBtn');
+    if (delBtn) delBtn.classList.toggle('show', state.selectedItems.size > 0);
+  }
+  // 烧录卡场景不支持子分组：新建分组只能在游戏根目录（g.items）创建一级分组
+  function addFolder(g){
+    const answer = prompt('新分组名称：', '新分组');
+    if (answer === null) return;
+    const title = answer.trim() || '新分组';
+    commit(g, `新建分组「${title}」`, () => g.items.push({ kind:'folder', title, desc:'', onehot:false, items:[], _id:nextItemId() }));
+    refresh();
+  }
+  let undoToastTimer = null;
+  function showToast(text, undo, ms, btnText){
+    const old = document.querySelector('.undo-toast');
+    if (old) old.remove();
+    if (undoToastTimer){ clearTimeout(undoToastTimer); undoToastTimer = null; }
+    const t = document.createElement('div'); t.className='undo-toast';
+    const span = document.createElement('span'); span.textContent = text;
+    if (undo){
+      const b = document.createElement('button'); b.type='button'; b.textContent=btnText || '撤销';
+      b.addEventListener('click', () => {
+        undo(); t.remove();
+        if (undoToastTimer){ clearTimeout(undoToastTimer); undoToastTimer = null; }
+      });
+      t.append(span,b);
+    } else t.appendChild(span);
+    document.body.appendChild(t);
+    undoToastTimer = setTimeout(() => { t.remove(); undoToastTimer = null; }, ms || 6000);
+  }
+  // 删除整个游戏（含其全部金手指）：从索引、缓存、脏标记和 DOM 缓存中一并移除，支持撤销
+  function deleteGame(g){
+    const idx = state.games.indexOf(g);
+    if (idx < 0) return;
+    const rec = {
+      game:g, index:idx,
+      cache:state.cache.has(g.off) ? state.cache.get(g.off) : null,
+      dirty:state.dirty.has(g.off),
+      wasSelected:state.selected === g.off
+    };
+    const remove = () => {
+      const i = state.games.indexOf(g); if (i < 0) return;
+      rec.index = i;
+      rec.wasSelected = state.selected === g.off;
+      state.removed.set(g.off, rec); setUnsaved(true);
+      if (rec.wasSelected) state.activeCheat = null;
+      state.games.splice(i,1);
+      state.cache.delete(g.off); state.dirty.delete(g.off);
+      state.gameByOff.delete(String(g.off)); state.nodeCache.delete(g.off);
+      el.fGames.textContent = String(state.games.length);
+      if (rec.wasSelected) showEmptyResult(); else setActive();
+      updateDirtyUI(); applySearch();
+    };
+    const restore = () => {
+      const r = state.removed.get(g.off); if (!r) return;
+      state.games.splice(Math.min(r.index, state.games.length), 0, r.game);
+      state.gameByOff.set(String(r.game.off), r.game);
+      if (r.cache) state.cache.set(r.game.off, r.cache);
+      if (r.dirty) state.dirty.add(r.game.off);
+      state.removed.delete(g.off);
+      if (r.cache) markDirty(r.game); else refreshUnsaved();
+      el.fGames.textContent = String(state.games.length);
+      updateDirtyUI(); applySearch();
+      if (r.wasSelected) selectGame(r.game);
+    };
+    remove();
+    const e = pushHist({ kind:'fn', label:`删除游戏「${g.title||'(无标题)'}」`, undo:restore, redo:remove });
+    undoToast(g, e, `已删除游戏「${g.title||'(无标题)'}」及其全部金手指`);
+  }
+  // 从 NDS ROM 头部读取游戏 ID 与 R4 金手指库使用的 CRC32
+  // 规则：头部前 512 字节做标准 CRC32 多项式运算，但不取最终反码（与 usrcheat.dat 存储值一致）
+  // ===== ROM 匹配与撤销 =====
+  // R4 库用 ROM 前 512 字节的 CRC32 匹配：标准多项式 0xEDB88320，但不取最终反码。
+  // Game ID 来自头部 0x0C 起 4 个字符；测试用例 "123456789" 的 raw CRC 为 340BC6D9。
+  function romHeaderInfo(u8){
+    if (!u8 || u8.length < 512) return null;
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < 512; i++){
+      crc ^= u8[i];
+      for (let j = 0; j < 8; j++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+    }
+    const code = String.fromCharCode(u8[0x0C],u8[0x0D],u8[0x0E],u8[0x0F]).toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if (code.length !== 4) return null;
+    return { code, crc:(crc >>> 0).toString(16).toUpperCase().padStart(8,'0') };
+  }
+  async function readRomInfo(file){
+    if (file.size < 512){ alert('ROM 文件太小，无法读取 NDS 头部。'); return null; }
+    const buf = await file.slice(0,512).arrayBuffer();
+    const info = romHeaderInfo(new Uint8Array(buf));
+    if (!info) alert('无法从 ROM 头部读取游戏 ID，请确认这是 NDS ROM。');
+    return info;
+  }
+  async function matchRomFile(file){
+    if (!state.currentGame){ showToast('请先选择一款游戏，再匹配 ROM', null, 3000); return; }
+    try {
+      const info = await readRomInfo(file);
+      if (!info) return;
+      const g = state.currentGame;
+      const e = commitGame(g, `匹配 ROM「${info.code} / ${info.crc}」`, () => { g.id = info.code; g.crc = info.crc; });
+      refresh();
+      if (e) undoToast(g, e, `已匹配 ROM：${info.code} / ${info.crc}`);
+      else showToast(`ROM 与当前游戏一致：${info.code} / ${info.crc}`, null, 3000);
+    } catch(err){ alert('读取 ROM 失败：' + err.message); }
+  }
+  // 单项删除：立即移除并给出撤销机会，避免用确认框打断操作流
+  function deleteItem(g, arr, idx){
+    const it = arr[idx]; if (!it) return;
+    const e = commit(g, `删除「${it.title||'未命名'}」`, () => arr.splice(idx,1));
+    state.selectedItems.delete(it._id); refresh();
+    undoToast(g, e, `已删除「${it.title||'未命名'}」`);
+  }
+  // 全选状态下批量删除所有勾选的金手指：递归收集所属数组，统一确认后移除
+  function deleteSelectedItems(g){
+    const ids = new Set(state.selectedItems);
+    if (!ids.size) return;
+    const targets = [];
+    const walk = arr => {
+      for (const it of (arr || []).slice()){
+        if (ids.has(it._id)) targets.push({ arr, it });
+        else if (it.kind === 'folder') walk(it.items || []);
+      }
+    };
+    walk(g.items);
+    if (!targets.length) return;
+    if (!confirm(`确定删除选中的 ${targets.length} 项金手指？\n删除后可按 Ctrl+Z 撤销。`)) return;
+    const e = commit(g, `删除 ${targets.length} 项`, () => {
+      for (const { arr, it } of targets){
+        const i = arr.indexOf(it);
+        if (i >= 0) arr.splice(i, 1);
+      }
+    });
+    state.selectedItems.clear(); refresh();
+    undoToast(g, e, `已删除 ${targets.length} 项`);
+  }
+  function editForm(g, arr, idx, opts){
+    opts = opts || {};
+    const it = opts.item || arr[idx];
+    const f = document.createElement('div'); f.className='edit-form';
+    f.innerHTML = `
+      <label>名称<input type="text" class="f-title"></label>
+      <label>备注说明<input type="text" class="f-desc" placeholder="可留空"></label>
+      <div class="row"></div>
+      <div class="buttons"><button class="btn" type="button" data-act="cancel">取消</button><button class="btn primary" type="button" data-act="save">保存修改</button></div>`;
+    f.querySelector('.f-title').value = it.title||'';
+    f.querySelector('.f-desc').value = it.desc||'';
+    const row = f.querySelector('.row');
+    let cbEnabled, cbOnehot, taCodes;
+    if (it.kind === 'cheat'){
+      const wrap = document.createElement('label');
+      cbEnabled = document.createElement('input'); cbEnabled.type='checkbox'; cbEnabled.checked=!!it.enabled;
+      wrap.append(cbEnabled, document.createTextNode('启用此金手指'));
+      row.appendChild(wrap);
+      const l = document.createElement('label'); l.textContent='代码（每行两条，或空格分隔的 8 位十六进制）';
+      taCodes = document.createElement('textarea'); taCodes.value = codesText(it.codes||[]); taCodes.spellcheck=false;
+      l.appendChild(taCodes); f.insertBefore(l, f.querySelector('.buttons'));
+      const hint = document.createElement('div'); hint.className='hint';
+      hint.textContent='示例：30010094 0000FBFE    也可每个 32 位值单独一行';
+      f.insertBefore(hint, f.querySelector('.buttons'));
+    } else {
+      const wrap = document.createElement('label');
+      cbOnehot = document.createElement('input'); cbOnehot.type='checkbox'; cbOnehot.checked=!!it.onehot;
+      wrap.append(cbOnehot, document.createTextNode('单选文件夹（一次只能启用一项）'));
+      row.appendChild(wrap);
+    }
+    f.querySelector('[data-act=cancel]').addEventListener('click', () => { if (opts.onCancel) opts.onCancel(); else refresh(); });
+    f.querySelector('[data-act=save]').addEventListener('click', () => {
+      let codes = it.codes||[];
+      if (it.kind==='cheat'){
+        codes = parseCodes(taCodes.value);
+        if (codes === null){ alert('代码格式有误：只接受十六进制数字（每节 1–8 位）。'); return; }
+      }
+      const assign = () => {
+        it.title = f.querySelector('.f-title').value;
+        it.desc = f.querySelector('.f-desc').value;
+        if (it.kind==='cheat'){ it.enabled = cbEnabled.checked; it.codes = codes; }
+        else it.onehot = cbOnehot.checked;
+      };
+      if (opts.onSave){ assign(); opts.onSave(it); }
+      else { commit(g, `编辑「${it.title||'未命名'}」`, assign); refresh(); }
+    });
+    return f;
+  }
+  // 不再显示排序手柄：整行按住即可拖动排序，右键打开移动菜单。
+  // 保留函数签名以兼容调用处，返回空片段。
+  function itemActions(g, arr, idx, host){
+    return document.createDocumentFragment();
+  }
+
+  // ======================= 拖拽排序 v2 =======================
+  // 浮动预览跟手 + 占位符 + FLIP 让位 + 边缘自动滚动 + 跨分组 + 多选 + Esc 取消 + 撤销
+  const DND = {
+    threshold: 5,        // 鼠标移动超过 N px 才算拖动，否则当作点击
+    longPress: 250,      // 触屏：非手柄区域长按 N ms 才开始拖动
+    touchSlop: 8,        // 长按期间手指移动超过 N px 视为滚动，放弃拖动
+    shiftMs: 220,        // 其他行让位动画时长
+    shiftEase: 'cubic-bezier(.2,0,0,1)',
+    dropMs: 280,         // 放下 / 取消归位动画时长
+    dropEase: 'cubic-bezier(.3,1.3,.5,1)', // 带一点点回弹
+    edge: 80,            // 距列表上下边缘 N px 内开始自动滚动
+    maxScroll: 20,       // 自动滚动最大速度（px / 帧）
+    expandDelay: 600,    // 悬停在收起的分组中部 N ms 后自动展开
+    headZone: .25        // 分组标题：上/下各 25% 为“插在前/后”，中间 50% 为“放进分组”
+  };
+  const dndReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches:false };
+  let press = null, dragCtx = null, suppressClick = false, lastMoveUndo = null;
+
+  const isRow = n => n && n.nodeType === 1 && n.dataset && n.dataset.id && (n.classList.contains('cheat') || n.classList.contains('folder'));
+  function getTy(n){
+    if (!n || !n._dndAnim) return 0;
+    const t = getComputedStyle(n).transform;
+    if (!t || t === 'none') return 0;
+    try { return new DOMMatrixReadOnly(t).m42; } catch(_){ return 0; }
+  }
+  // 去掉让位动画中的 transform 偏移，按“布局位置”做命中判断，避免来回抖动
+  function layoutRect(n, ownerFolder){
+    const r = n.getBoundingClientRect();
+    const ty = getTy(n) + (ownerFolder ? getTy(ownerFolder) : 0);
+    return { top:r.top - ty, bottom:r.bottom - ty, left:r.left, width:r.width, height:r.height };
+  }
+  function listRows(list){
+    const out = [];
+    for (const ch of list.children){
+      if (!isRow(ch)) continue;
+      out.push({ el:ch, owner:null });
+      if (ch.classList.contains('folder') && ch.open){
+        const body = ch.querySelector(':scope > .folder-body');
+        if (body) for (const c of body.children) if (isRow(c)) out.push({ el:c, owner:ch });
+      }
+    }
+    return out;
+  }
+  // FLIP：记录 → 改 DOM → 计算位移 → 用 transform 补间回去
+  function withFlip(mutate){
+    const list = dragCtx.list;
+    const vh = window.innerHeight;
+    const rows = listRows(list).filter(r => !r.el.classList.contains('dnd-source'));
+    const first = new Map();
+    for (const r of rows){
+      const b = r.el.getBoundingClientRect();
+      if (b.bottom < -300 || b.top > vh + 300) continue; // 屏幕外的行不做动画
+      first.set(r.el, b.top);
+    }
+    mutate();
+    if (dndReduce.matches) return;
+    const moved = [];
+    for (const [n] of first){ n.style.transition = 'none'; n.style.transform = ''; }
+    const dys = new Map();
+    for (const [n, top] of first){
+      if (!n.isConnected || n.classList.contains('dnd-source')) continue;
+      const dy = top - n.getBoundingClientRect().top;
+      if (Math.abs(dy) > .5) dys.set(n, dy);
+    }
+    for (const [n, dy] of dys){
+      const owner = n.parentElement && n.parentElement.classList.contains('folder-body') ? n.parentElement.parentElement : null;
+      const rel = dy - (owner && dys.has(owner) ? dys.get(owner) : 0); // 子项减去父分组的位移，避免叠加
+      if (Math.abs(rel) < .5) continue;
+      n.style.transform = `translate3d(0,${rel}px,0)`; n._dndAnim = true; moved.push(n);
+    }
+    for (const [n] of first) if (!moved.includes(n) && !n._dndAnim) n.style.transition = '';
+    if (!moved.length) return;
+    requestAnimationFrame(() => {
+      for (const n of moved){
+        n.style.transition = `transform ${DND.shiftMs}ms ${DND.shiftEase}`;
+        n.style.transform = '';
+        clearTimeout(n._dndT);
+        n._dndT = setTimeout(() => { n.style.transition = ''; n._dndAnim = false; }, DND.shiftMs + 40);
+      }
+    });
+  }
+
+  // ---- 按下：区分点击 / 拖动 ----
+  el.detail.addEventListener('pointerdown', e => {
+    if (dragCtx || press) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target; if (!t || !t.closest) return;
+    const list = t.closest('.cheat-list'); if (!list) return;
+    const onHandle = !!t.closest('.drag-handle');
+    if (!onHandle && t.closest('input,textarea,select,button,a,label,[contenteditable],.cheat-edit,.new-record,form')) return;
+    const sum = t.closest('.folder > summary');
+    const box = sum ? sum.parentElement : t.closest('.cheat[data-id]');
+    if (!isRow(box) || !list.contains(box)) return;
+    const ref = state.itemIndex.get(box.dataset.id); if (!ref) return;
+    if (onHandle) e.preventDefault();
+    const touch = e.pointerType !== 'mouse';
+    press = { id:e.pointerId, x:e.clientX, y:e.clientY, lx:e.clientX, ly:e.clientY, box, ref, list, ready: !(touch && !onHandle), timer:null };
+    if (!press.ready){
+      press.timer = setTimeout(() => {
+        if (!press) return;
+        press.ready = true;
+        if (navigator.vibrate) try { navigator.vibrate(10); } catch(_){}
+        startDrag(press.lx, press.ly);
+      }, DND.longPress);
+    }
+    window.addEventListener('pointermove', onWinMove, { passive:false });
+    window.addEventListener('pointerup', onWinUp);
+    window.addEventListener('pointercancel', onWinCancel);
+  });
+  // 拖动选中文字时阻止浏览器原生拖放（否则会触发 pointercancel 中断拖拽）
+  el.detail.addEventListener('dragstart', e => { if (press || dragCtx) e.preventDefault(); });
+  // 触屏长按时不弹出系统菜单
+  el.detail.addEventListener('contextmenu', e => { if (press || dragCtx) e.preventDefault(); });
+  // 触屏拖动时阻止页面滚动
+  document.addEventListener('touchmove', e => { if (dragCtx) e.preventDefault(); }, { passive:false });
+  // 拖完松手后吞掉这一次 click（防止误选中 / 误展开分组）
+  window.addEventListener('click', e => {
+    if (!suppressClick) return;
+    suppressClick = false; e.preventDefault(); e.stopPropagation();
+  }, true);
+
+  function endPress(){
+    if (press && press.timer) clearTimeout(press.timer);
+    press = null;
+    if (!dragCtx){
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinCancel);
+    }
+  }
+  function onWinMove(e){
+    if (dragCtx){
+      if (e.pointerId !== dragCtx.pointerId) return;
+      e.preventDefault();
+      dragCtx.px = e.clientX; dragCtx.py = e.clientY;
+      return;
+    }
+    if (!press || e.pointerId !== press.id) return;
+    press.lx = e.clientX; press.ly = e.clientY;
+    const d = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    if (!press.ready){ if (d > DND.touchSlop) endPress(); return; }
+    if (d >= DND.threshold) startDrag(e.clientX, e.clientY);
+  }
+  function onWinUp(e){
+    if (dragCtx){ if (e.pointerId === dragCtx.pointerId) finishDrag(false); return; }
+    if (press && e.pointerId === press.id) endPress();
+  }
+  function onWinCancel(e){
+    if (dragCtx){ if (e.pointerId === dragCtx.pointerId) finishDrag(true); return; }
+    if (press && e.pointerId === press.id) endPress();
+  }
+  function onDragKey(e){
+    if (dragCtx && e.key === 'Escape'){ e.preventDefault(); finishDrag(true); }
+  }
+
+  // ---- 开始拖动 ----
+  function startDrag(px, py){
+    const { box, ref, list, id } = press;
+    if (press.timer) clearTimeout(press.timer);
+    press = null;
+    const g = ref.g;
+    const isFolder = box.classList.contains('folder');
+    // 被拖项已勾选 → 所有勾选的金手指一起拖（保持文档顺序）
+    let items = [ref.item], boxes = [box];
+    if (!isFolder && state.selectedItems.has(ref.item._id) && state.selectedItems.size > 1){
+      boxes = [...list.querySelectorAll('.cheat[data-id]')].filter(n => state.selectedItems.has(n.dataset.id));
+      items = boxes.map(n => state.itemIndex.get(n.dataset.id)).filter(Boolean).map(r => r.item);
+      if (!boxes.includes(box)){ boxes.push(box); items.push(ref.item); }
+    }
+    // 拖分组时先收起成一行
+    const wasOpen = isFolder && box.open;
+    if (wasOpen) box.open = false;
+    try { window.getSelection().removeAllRanges(); } catch(_){}
+    const rect = box.getBoundingClientRect();
+    const cs = getComputedStyle(box);
+    const ghost = box.cloneNode(true);
+    ghost.removeAttribute('data-id'); ghost.querySelectorAll('[data-id]').forEach(n => n.removeAttribute('data-id'));
+    ghost.classList.add('dnd-ghost'); ghost.classList.remove('dnd-dropped');
+    ghost.style.left = rect.left + 'px'; ghost.style.top = rect.top + 'px';
+    ghost.style.width = rect.width + 'px';
+    ghost.style.transform = 'translate3d(0,0,0)';
+    if (items.length > 1){ ghost.classList.add('multi'); ghost.dataset.count = items.length; }
+    document.body.appendChild(ghost);
+    const ph = document.createElement('div'); ph.className = 'dnd-placeholder';
+    ph.style.height = rect.height + 'px';
+    box.before(ph);
+    dragCtx = {
+      g, list, ghost, ph, items, boxes, box, isFolder, wasOpen, pointerId:id,
+      startX:rect.left, startY:rect.top, grabDY: py - rect.top, px, py,
+      origin:{ parent:ph.parentElement, next:box },
+      into:null, hoverFolder:null, hoverTimer:null, raf:0,
+      scroller: el.detail
+    };
+    withFlip(() => { for (const b of boxes) b.classList.add('dnd-source'); });
+    try { el.detail.setPointerCapture(id); } catch(_){}
+    document.body.classList.add('dnd-active');
+    window.addEventListener('keydown', onDragKey, true);
+    requestAnimationFrame(() => { if (dragCtx && dragCtx.ghost === ghost && !dndReduce.matches) ghost.classList.add('lifted'); });
+    dragCtx.raf = requestAnimationFrame(dragTick);
+  }
+
+  // ---- 每帧：跟手 + 自动滚动 + 计算落点 ----
+  function dragTick(){
+    const c = dragCtx; if (!c || c.finishing) return;
+    // 1) 预览 1:1 跟手，只锁定纵向
+    c.ghost.style.transform = `translate3d(0,${c.py - c.grabDY - c.startY}px,0)`;
+    // 2) 边缘自动滚动
+    const sr = c.scroller.getBoundingClientRect();
+    let v = 0;
+    if (c.py < sr.top + DND.edge) v = -DND.maxScroll * Math.min(1, (sr.top + DND.edge - c.py) / DND.edge);
+    else if (c.py > sr.bottom - DND.edge) v = DND.maxScroll * Math.min(1, (c.py - (sr.bottom - DND.edge)) / DND.edge);
+    if (v) c.scroller.scrollTop += v;
+    // 3) 落点
+    updateTarget();
+    c.raf = requestAnimationFrame(dragTick);
+  }
+  function setInto(folder){
+    const c = dragCtx;
+    if (c.into === folder) return;
+    if (c.into) c.into.classList.remove('dnd-into');
+    c.into = folder;
+    c.ph.classList.toggle('off', !!folder);
+    if (folder) folder.classList.add('dnd-into');
+  }
+  function hoverExpand(folder){
+    const c = dragCtx;
+    if (c.hoverFolder === folder) return;
+    clearTimeout(c.hoverTimer); c.hoverFolder = folder;
+    if (folder) c.hoverTimer = setTimeout(() => {
+      if (!dragCtx || dragCtx.hoverFolder !== folder) return;
+      setInto(null);
+      withFlip(() => { folder.open = true; });
+    }, DND.expandDelay);
+  }
+  function placePh(parent, before){
+    const c = dragCtx;
+    if (c.ph.parentElement === parent && (c.ph.nextSibling === before || nextReal(c.ph) === before)) return;
+    withFlip(() => parent.insertBefore(c.ph, before));
+  }
+  // 跳过隐藏的源节点，找到某节点之后第一个“真实”兄弟
+  function nextReal(n){ let x = n.nextSibling; while (x && (x.classList && x.classList.contains('dnd-source'))) x = x.nextSibling; return x; }
+  function updateTarget(){
+    const c = dragCtx, py = c.py, list = c.list;
+    // 分组只能在根层级排序
+    const entries = [];
+    for (const ch of list.children){
+      if (!isRow(ch) || ch.classList.contains('dnd-source')) continue;
+      if (ch.classList.contains('folder')){
+        const sum = ch.querySelector(':scope > summary');
+        if (c.isFolder){ entries.push({ kind:'root', el:ch, r:layoutRect(ch) }); continue; }
+        entries.push({ kind:'head', el:ch, r:layoutRect(sum, ch) });
+        if (ch.open){
+          const body = ch.querySelector(':scope > .folder-body');
+          for (const k of body.children){
+            if (!isRow(k) || k.classList.contains('dnd-source')) continue;
+            entries.push({ kind:'kid', el:k, body, folder:ch, r:layoutRect(k, ch) });
+          }
+        }
+      } else entries.push({ kind:'root', el:ch, r:layoutRect(ch) });
+    }
+    if (!entries.length){ setInto(null); hoverExpand(null); placePh(list, null); return; }
+    let hit = entries.find(en => py < en.r.bottom);
+    if (!hit){ // 指针在最后一项下面：放到根层级末尾
+      setInto(null); hoverExpand(null);
+      placePh(list, null); return;
+    }
+    const r = hit.r, rel = (py - r.top) / Math.max(1, r.height);
+    if (hit.kind === 'head'){
+      const f = hit.el;
+      if (rel < DND.headZone){ setInto(null); hoverExpand(null); placePh(list, f); return; }
+      if (rel > 1 - DND.headZone && !f.open){ setInto(null); hoverExpand(null); placePh(list, nextReal(f)); return; }
+      // 中部（或展开分组的下部）：放进分组
+      const body = f.querySelector(':scope > .folder-body');
+      if (f.open){ setInto(null); hoverExpand(null); placePh(body, body.firstChild); }
+      else { setInto(f); hoverExpand(f); }
+      return;
+    }
+    setInto(null); hoverExpand(null);
+    const parent = hit.kind === 'kid' ? hit.body : list;
+    if (rel < .5) placePh(parent, hit.el);
+    else placePh(parent, nextReal(hit.el));
+  }
+
+  // ---- 放下 / 取消 ----
+  function finishDrag(cancel){
+    const c = dragCtx; if (!c || c.finishing) return;
+    c.finishing = true;
+    cancelAnimationFrame(c.raf); clearTimeout(c.hoverTimer);
+    window.removeEventListener('pointermove', onWinMove);
+    window.removeEventListener('pointerup', onWinUp);
+    window.removeEventListener('pointercancel', onWinCancel);
+    window.removeEventListener('keydown', onDragKey, true);
+    try { el.detail.releasePointerCapture(c.pointerId); } catch(_){}
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
+    // 计算最终落点
+    let targetArr = null, beforeItem = null, intoFolder = null;
+    if (!cancel){
+      if (c.into){
+        intoFolder = c.into;
+        targetArr = state.itemIndex.get(c.into.dataset.id).item.items;
+      } else {
+        const parent = c.ph.parentElement;
+        if (parent === c.list) targetArr = c.g.items;
+        else if (parent && parent.classList.contains('folder-body')){
+          const ref = state.itemIndex.get(parent.parentElement.dataset.id);
+          targetArr = ref && ref.item.items;
+        }
+        let n = c.ph.nextSibling;
+        while (n && !(isRow(n) && !c.boxes.includes(n))) n = n.nextSibling;
+        if (n){ const r = state.itemIndex.get(n.dataset.id); beforeItem = r && r.item; }
+      }
+    }
+    if (cancel || !targetArr){
+      // 取消：占位回到原位，预览飞回去
+      setInto(null);
+      withFlip(() => c.origin.parent.insertBefore(c.ph, c.origin.next));
+    }
+    // 预览落到目标位置（带一点回弹）
+    const dest = (intoFolder ? intoFolder.querySelector(':scope > summary') : c.ph).getBoundingClientRect();
+    const g = c.ghost;
+    const ms = dndReduce.matches ? 0 : DND.dropMs;
+    g.style.transition = `transform ${ms}ms ${DND.dropEase}, width ${ms}ms ${DND.shiftEase}, scale ${ms}ms ease, box-shadow ${ms}ms ease, opacity ${ms}ms ease`;
+    g.classList.remove('lifted');
+    g.style.width = dest.width + 'px';
+    g.style.transform = `translate3d(${dest.left - c.startX}px,${dest.top - c.startY}px,0)`;
+    if (intoFolder){ g.style.opacity = '0'; g.style.scale = '.96'; }
+    setTimeout(() => applyDrop(c, cancel ? null : targetArr, beforeItem), ms + 20);
+  }
+  function applyDrop(c, targetArr, beforeItem){
+    c.ghost.remove();
+    document.body.classList.remove('dnd-active');
+    if (c.into) c.into.classList.remove('dnd-into');
+    const g = c.g;
+    let changed = false, entry = null;
+    const label = c.items.length > 1 ? `移动 ${c.items.length} 项` : `移动「${c.items[0].title||'未命名'}」`;
+    if (targetArr){
+      entry = commit(g, label, () => {
+        // 从原位置移除
+        const strip = arr => { for (let i = arr.length - 1; i >= 0; i--){ const it = arr[i]; if (c.items.includes(it)) arr.splice(i, 1); else if (it.kind === 'folder') strip(it.items || []); } };
+        strip(g.items);
+        let at = beforeItem ? targetArr.indexOf(beforeItem) : -1;
+        if (at < 0) at = targetArr.length;
+        targetArr.splice(at, 0, ...c.items);
+      });
+      changed = !!entry;
+      if (changed && c.into) state.folderOpen.set(state.itemIndex.get(c.into.dataset.id).item, true);
+    }
+    if (c.isFolder && c.wasOpen) state.folderOpen.set(c.items[0], true);
+    dragCtx = null;
+    if (changed){
+      refresh();
+      flashItems(c.items);
+      undoToast(g, entry, c.items.length > 1 ? `已移动 ${c.items.length} 项` : '已移动');
+    } else {
+      // 没有变化：原样还原 DOM
+      c.ph.remove();
+      for (const b of c.boxes) b.classList.remove('dnd-source');
+      if (c.isFolder && c.wasOpen) c.box.open = true;
+    }
+  }
+  function flashItems(items){
+    for (const it of items){
+      const n = el.detail.querySelector(`.cheat[data-id="${it._id}"], .folder[data-id="${it._id}"]`);
+      if (n){ n.classList.remove('dnd-dropped'); void n.offsetWidth; n.classList.add('dnd-dropped'); setTimeout(() => n.classList.remove('dnd-dropped'), 600); }
+    }
+  }
+  // ======================= 长距离移动：右键菜单 / 快捷键 =======================
+  function parentArrOf(g, it){
+    if (g.items.includes(it)) return g.items;
+    for (const f of g.items) if (f.kind === 'folder' && f.items.includes(it)) return f.items;
+    return null;
+  }
+  // 右键的条目已勾选且勾选了多项 → 对所有勾选项操作（保持列表顺序）
+  function menuItems(ref){
+    const it = ref.item;
+    if (it.kind !== 'folder' && state.selectedItems.has(it._id) && state.selectedItems.size > 1){
+      return [...el.detail.querySelectorAll('.cheat-list .cheat[data-id]')]
+        .map(n => n.dataset.id).filter(id => state.selectedItems.has(id))
+        .map(id => state.itemIndex.get(id)).filter(Boolean).map(r => r.item);
+    }
+    return [it];
+  }
+  // 把 items 移到 targetArr 的 'top' / 'bottom' / 指定索引处；返回是否有变化
+  function relocate(g, items, targetArr, at, label, targetFolder){
+    let anchor = null;
+    if (at === 'top') anchor = targetArr.find(x => !items.includes(x)) || null;
+    else if (typeof at === 'number'){ for (let k = at; k < targetArr.length; k++) if (!items.includes(targetArr[k])){ anchor = targetArr[k]; break; } }
+    const strip = arr => { for (let i = arr.length - 1; i >= 0; i--){ const it = arr[i]; if (items.includes(it)) arr.splice(i, 1); else if (it.kind === 'folder') strip(it.items || []); } };
+    const entry = commit(g, label.replace(/^已/, ''), () => {
+      strip(g.items);
+      let idx = anchor ? targetArr.indexOf(anchor) : -1;
+      if (idx < 0) idx = targetArr.length;
+      targetArr.splice(idx, 0, ...items);
+    });
+    if (!entry){ showToast('位置没有变化', null, 1500); return false; }
+    if (targetFolder) state.folderOpen.set(targetFolder, true);
+    refresh(); flashItems(items);
+    const n = el.detail.querySelector(`[data-id="${items[0]._id}"]`);
+    if (n) n.scrollIntoView({ block: at === 'top' || at === 'bottom' || targetFolder ? 'center' : 'nearest', behavior: dndReduce.matches ? 'auto' : 'smooth' });
+    undoToast(g, entry, label);
+    return true;
+  }
+  function openRowMenu(ref, x, y){
+    closeMoveMenu();
+    const { g, item } = ref;
+    const items = menuItems(ref);
+    const arr = parentArrOf(g, item); if (!arr) return;
+    const i = arr.indexOf(item), n = items.length, single = n === 1;
+    const what = single ? '' : ` ${n} 项`;
+    const menu = document.createElement('div'); menu.className = 'move-menu row-menu'; menu.setAttribute('role','menu');
+    const head = document.createElement('div'); head.className = 'move-menu-title';
+    head.textContent = single ? `移动「${item.title || '未命名'}」` : `移动已勾选的 ${n} 项`;
+    menu.appendChild(head);
+    const add = (text, hint, fn, disabled, cls) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role','menuitem');
+      const l = document.createElement('span'); l.className = 'lbl'; l.textContent = text; b.appendChild(l);
+      if (hint){ const k = document.createElement(cls ? 'span' : 'kbd'); if (cls) k.className = 'cnt'; k.textContent = hint; b.appendChild(k); }
+      b.disabled = !!disabled;
+      b.addEventListener('click', () => { closeMoveMenu(); fn(); });
+      menu.appendChild(b);
+    };
+    const sep = () => { const d = document.createElement('div'); d.className = 'move-menu-sep'; menu.appendChild(d); };
+    const where = arr === g.items ? '' : '（分组内）';
+    add('移到顶部' + where, 'Alt+Home', () => relocate(g, items, arr, 'top', `已移到顶部${what}`), single && i === 0);
+    add('上移一位', 'Alt+↑', () => relocate(g, items, arr, Math.max(0, i - 1), '已上移'), !single || i === 0);
+    add('下移一位', 'Alt+↓', () => relocate(g, items, arr, i + 2, '已下移'), !single || i === arr.length - 1);
+    add('移到底部' + where, 'Alt+End', () => relocate(g, items, arr, 'bottom', `已移到底部${what}`), single && i === arr.length - 1);
+    // 分组不能放进分组：只有金手指显示“移到分组”
+    if (item.kind !== 'folder'){
+      const targets = [];
+      if (!(single && arr === g.items)) targets.push({ name:'游戏根目录', arr:g.items, folder:null, cnt:null });
+      for (const f of g.items) if (f.kind === 'folder' && !(single && f.items === arr))
+        targets.push({ name:f.title || '未命名分组', arr:f.items, folder:f, cnt:`${f.items.length} 项` });
+      if (targets.length){
+        sep();
+        const sub = document.createElement('div'); sub.className = 'move-menu-sub'; sub.textContent = '移到分组（放在末尾）'; menu.appendChild(sub);
+        for (const tg of targets) add(tg.name, tg.cnt, () => relocate(g, items, tg.arr, 'bottom', `已移到「${tg.name}」${what}`, tg.folder), false, !!tg.cnt);
+      }
+    }
+    document.body.appendChild(menu);
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - mw - 8)) + 'px';
+    menu.style.top = (y + mh > window.innerHeight - 8 ? Math.max(8, y - mh) : y) + 'px';
+    // 键盘：↑↓ 切换、Enter 执行、Esc 关闭
+    const btns = () => [...menu.querySelectorAll('button:not(:disabled)')];
+    menu.addEventListener('keydown', e => {
+      const list = btns(), k = list.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+        e.preventDefault(); e.stopPropagation();
+        const nx = e.key === 'ArrowDown' ? (k + 1) % list.length : (k - 1 + list.length) % list.length;
+        if (list[nx]) list[nx].focus();
+      } else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeMoveMenu(); }
+    });
+    const first = btns()[0]; if (first) first.focus({ preventScroll:true });
+    setTimeout(() => document.addEventListener('pointerdown', moveMenuOutside, true), 0);
+  }
+  // 右键条目 / 分组标题
+  el.detail.addEventListener('contextmenu', e => {
+    if (press || dragCtx) return;
+    const t = e.target; if (!t || !t.closest || !t.closest('.cheat-list')) return;
+    if (t.closest('input[type=text],textarea,select,[contenteditable],.cheat-edit,.new-record')) return;
+    const sum = t.closest('.folder > summary');
+    const box = sum ? sum.parentElement : t.closest('.cheat[data-id]');
+    if (!isRow(box)) return;
+    const ref = state.itemIndex.get(box.dataset.id); if (!ref) return;
+    e.preventDefault();
+    openRowMenu(ref, e.clientX, e.clientY);
+  });
+  // Alt+Home / Alt+End：选中的条目移到当前层级顶部 / 底部
+  window.addEventListener('keydown', e => {
+    if (!e.altKey || (e.key !== 'Home' && e.key !== 'End') || dragCtx || !state.activeCheat) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    const ref = state.itemIndex.get(state.activeCheat); if (!ref) return;
+    const arr = parentArrOf(ref.g, ref.item); if (!arr) return;
+    e.preventDefault();
+    const items = menuItems(ref);
+    relocate(ref.g, items, arr, e.key === 'Home' ? 'top' : 'bottom', e.key === 'Home' ? '已移到顶部' : '已移到底部');
+  });
+  // 键盘：选中条目后 Alt+↑/↓ 在同层级内移动一位；Ctrl+Z 撤销，Ctrl+Shift+Z / Ctrl+Y 重做
+  // （光标在输入框里时交给浏览器自己的文字撤销）
+  window.addEventListener('keydown', e => {
+    const t = e.target;
+    const editing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (editing || dragCtx) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey){
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey){ e.preventDefault(); stepHistory(-1); return; }
+      if ((k === 'z' && e.shiftKey) || k === 'y'){ e.preventDefault(); stepHistory(1); return; }
+    }
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && state.activeCheat){
+      const ref = state.itemIndex.get(state.activeCheat); if (!ref) return;
+      const { g, arr, item } = ref; const i = arr.indexOf(item); const j = i + (e.key === 'ArrowUp' ? -1 : 1);
+      if (i < 0 || j < 0 || j >= arr.length) return;
+      e.preventDefault();
+      commit(g, `${e.key === 'ArrowUp' ? '上移' : '下移'}「${item.title||'未命名'}」`, () => { arr.splice(i, 1); arr.splice(j, 0, item); });
+      refresh(); flashItems([item]);
+      const n = el.detail.querySelector(`[data-id="${item._id}"]`);
+      if (n) n.scrollIntoView({ block:'nearest' });
+    }
+  });
+  function addCheatRecord(g, arr){
+    // 延迟创建：临时条目先不入数组、不标脏；仅在表单点“保存”后才写入数据
+    const it = { kind:'cheat', title:'新金手指', desc:'', enabled:false, codes:[], _id:nextItemId() };
+    const form = editForm(g, arr, -1, {
+      item: it,
+      onCancel: () => refresh(),
+      onSave: (item) => { commit(g, `新建「${item.title||'未命名'}」`, () => arr.push(item)); refresh(); }
+    });
+    const box = document.createElement('div'); box.className='cheat new-record';
+    box.appendChild(form);
+    const head = document.querySelector('.detail-inner .gamehead');
+    if (head) head.insertAdjacentElement('afterend', box);
+    else el.detail.appendChild(box);
+    const f = form.querySelector('.f-title'); if (f){ f.focus(); f.select(); }
+    box.scrollIntoView({ block:'center' });
+  }
+  // 单项“移动”：点击后在按钮附近弹出目标菜单，选择根目录或某个一级分组
+  function closeMoveMenu(){
+    const m = document.querySelector('.move-menu');
+    if (m) m.remove();
+    document.removeEventListener('pointerdown', moveMenuOutside, true);
+  }
+  function moveMenuOutside(e){
+    const m = document.querySelector('.move-menu');
+    if (m && !m.contains(e.target)) closeMoveMenu();
+  }
+  // items 为要移动的对象数组；单项“移动”与批量“移动”共用同一目标菜单
+  function openMoveMenu(g, items, anchor){
+    closeMoveMenu();
+    const menu = document.createElement('div'); menu.className = 'move-menu';
+    const head = document.createElement('div'); head.className = 'move-menu-title'; head.textContent = '移动到'; menu.appendChild(head);
+    const targets = [{ name:'游戏根目录', arr:g.items }].concat(allFolders(g).map(f => ({ name:f.path, arr:f.item.items })));
+    for (const t of targets){
+      const b = document.createElement('button'); b.type='button'; b.textContent=t.name;
+      b.addEventListener('click', () => { closeMoveMenu(); state.selectedItems.clear(); moveObjectsTo(g, items, t.arr); refresh(); });
+      menu.appendChild(b);
+    }
+    document.body.appendChild(menu);
+    const r = anchor.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    let left = Math.max(8, Math.min(r.left, window.innerWidth - mw - 8));
+    let top = r.bottom + 4;
+    if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 4);
+    menu.style.left = left + 'px'; menu.style.top = top + 'px';
+    setTimeout(() => document.addEventListener('pointerdown', moveMenuOutside, true), 0);
+  }
+
+  // 右侧实时编辑面板：名称 / 注释 / 代码 / 热键，改动即时写回条目并标脏
+  // ===== 右侧实时编辑面板 =====
+  // 金手指显示名称/注释/代码/热键；分组显示名称/注释/单选。输入事件实时写回并标脏。
+  function inspectorPanel(g){
+    const host = document.createElement('aside'); host.className = 'cheat-inspector';
+    if (!state.activeCheat){
+      host.innerHTML = '<div class="insp-empty">在左侧金手指列表中点击一项，<br>即可查看并实时编辑名称、注释、代码与热键。</div>';
+      return host;
+    }
+    const ref = state.itemIndex.get(state.activeCheat);
+    if (!ref || ref.g !== g){
+      state.activeCheat = null;
+      host.innerHTML = '<div class="insp-empty">在左侧金手指列表中点击一项，<br>即可查看并实时编辑名称、注释、代码与热键。</div>';
+      return host;
+    }
+    const { item:it, arr } = ref;
+    const isCheat = it.kind === 'cheat';
+    // 实时编辑：连续输入同一字段（间隔 < 1.5s）合并为一步撤销；勾选类操作每次单独一步
+    const FIELD = { title:'名称', desc:'注释', codes:'代码', hk:'热键', enabled:'启用', onehot:'单选' };
+    const live = (fn, field) => {
+      const merge = (field === 'title' || field === 'desc' || field === 'codes') ? it._id + ':' + field : null;
+      commit(g, `修改${FIELD[field] || ''}「${it.title||'未命名'}」`, fn, merge);
+      updateCheatDisplay(it);
+    };
+    const emptyHtml = '<div class="insp-empty">在左侧金手指列表中点击一项，<br>即可查看并实时编辑名称、注释、代码与热键。</div>';
+
+    // 第一行：名称 + 标题右侧删除图标
+    const f1 = document.createElement('div'); f1.className = 'insp-field';
+    const h1 = document.createElement('div'); h1.className = 'insp-head';
+    h1.appendChild(document.createTextNode(isCheat ? '名称' : '文件夹名称'));
+    const sp = document.createElement('span'); sp.className='spacer'; h1.appendChild(sp);
+    const del = document.createElement('button'); del.className='game-del'; del.type='button';
+    del.title=isCheat?'删除此金手指':'删除此分组'; del.setAttribute('aria-label',isCheat?'删除此金手指':'删除此分组');
+    del.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    del.addEventListener('click',()=>{
+      const i=arr.indexOf(it); if (i<0) return;
+      state.activeCheat=null; deleteItem(g,arr,i);
+    });
+    h1.appendChild(del); f1.appendChild(h1);
+    const name = document.createElement('input'); name.className='insp-input'; name.type='text';
+    name.value=it.title||''; name.placeholder=isCheat?'金手指名称':'文件夹名称';
+    name.addEventListener('input',()=>live(()=>{ it.title=name.value; }, 'title'));
+    f1.appendChild(name); host.appendChild(f1);
+
+    // 第二行：注释
+    const f2 = document.createElement('div'); f2.className='insp-field';
+    const h2 = document.createElement('div'); h2.className='insp-head';
+    h2.appendChild(document.createTextNode('注释'));
+    if (isCheat){
+      // 注释标题右侧：启用开关（对应条目的“默认启用”标志，导出 .dat 时写入）
+      const sp2=document.createElement('span'); sp2.className='spacer'; h2.appendChild(sp2);
+      const en=document.createElement('label'); en.className='insp-enable'; en.title='勾选后该金手指默认启用';
+      const cbEn=document.createElement('input'); cbEn.type='checkbox'; cbEn.checked=!!it.enabled;
+            cbEn.addEventListener('change',()=>live(()=>{ it.enabled=cbEn.checked; }, 'enabled'));
+      en.append(cbEn, document.createTextNode('启用'));
+      h2.appendChild(en);
+    }
+    f2.appendChild(h2);
+    const desc = document.createElement('textarea'); desc.className='insp-area desc';
+    desc.value=it.desc||''; desc.placeholder='可留空'; desc.spellcheck=false;
+    desc.addEventListener('input',()=>live(()=>{ it.desc=desc.value; }, 'desc'));
+    f2.appendChild(desc); host.appendChild(f2);
+
+    if (isCheat){
+    // 第三行：代码 + 标题右侧复制图标
+    const f3 = document.createElement('div'); f3.className='insp-field';
+    const h3 = document.createElement('div'); h3.className='insp-head';
+    h3.appendChild(document.createTextNode('代码'));
+    const sp3=document.createElement('span'); sp3.className='spacer'; h3.appendChild(sp3);
+    const cp=document.createElement('button'); cp.className='copycode'; cp.type='button';
+    cp.title='复制代码'; cp.setAttribute('aria-label','复制代码');
+    cp.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    cp.addEventListener('click',()=>copy((it.codes||[]).join(' ').replace(/(.{17})(?=\S)/g,'$1\n')));
+    h3.appendChild(cp); f3.appendChild(h3);
+    const code = document.createElement('textarea'); code.className='insp-area';
+    code.value=codesText(it.codes||[]); code.spellcheck=false; code.placeholder='每行两条，或空格分隔的 8 位十六进制';
+    code.addEventListener('input',()=>{
+      const parsed=parseCodes(code.value);
+      if (parsed===null) return; // 输入不合法时保留上次有效值，避免破坏代码
+      live(()=>{ it.codes=parsed; }, 'codes');
+    });
+    f3.appendChild(code); host.appendChild(f3);
+
+    // 热键勾选：与代码中的 94000130 条件码双向同步
+    const hk=document.createElement('div'); hk.className='insp-hotkeys';
+    const hh=document.createElement('div'); hh.className='insp-head';
+    hh.appendChild(document.createTextNode('修改热键'));
+    const hint=document.createElement('span'); hint.className='hotkey-hint'; hint.textContent='勾选启用'; hh.appendChild(hint);
+    hk.appendChild(hh);
+    const grid=document.createElement('div'); grid.className='hotkey-grid';
+    const selected=hotkeysFromCodes(it.codes);
+    HOTKEYS.forEach(([k])=>{
+      const lab=document.createElement('label'); lab.className='hotkey';
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=selected.has(k);
+      cb.addEventListener('change',()=>{
+        const now=new Set();
+        grid.querySelectorAll('input').forEach(x=>{ if (x.checked) now.add(x.dataset.key); });
+        live(()=>{ it.codes=applyHotkeysToCodes(it.codes,now); }, 'hk');
+        code.value=codesText(it.codes); // 热键写回代码后同步编辑框显示
+      });
+      cb.dataset.key=k; lab.append(cb,document.createTextNode(k)); grid.appendChild(lab);
+    });
+    hk.appendChild(grid);
+    const note=document.createElement('div'); note.className='insp-note';
+    note.textContent='勾选后自动写入代码中的 94000130 按键条件码；若无该码会添加到代码开头。';
+    hk.appendChild(note);
+    host.appendChild(hk);
+    } else {
+      // 分组：底部左侧「单选」勾选框
+      const one=document.createElement('label'); one.className='insp-onehot';
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!it.onehot;
+      cb.addEventListener('change',()=>live(()=>{ it.onehot=cb.checked; }, 'onehot'));
+      one.append(cb, document.createTextNode('单选（一次只能启用一项）'));
+      host.appendChild(one);
+    }
+    return host;
+  }
+  // 实时编辑后只更新列表中对应节点的显示，不重建整个详情（避免输入焦点丢失）
+  function updateCheatDisplay(it){
+    const refs=[...state.itemIndex.values()].filter(r=>r.item===it);
+    for (const r of refs){
+      if (it.kind === 'folder'){
+        const det=document.querySelector(`.folder[data-id="${it._id}"]`);
+        if (!det) continue;
+        const nm=det.querySelector('summary > span'); if (nm) nm.textContent=it.title||'(未命名文件夹)';
+        let badge=det.querySelector('.badge.onehot');
+        if (it.onehot){
+          if (!badge){ badge=document.createElement('span'); badge.className='badge onehot'; badge.textContent='单选'; nm.after(badge); }
+        } else if (badge) badge.remove();
+        continue;
+      }
+      const box=document.querySelector(`.cheat[data-id="${it._id}"]`);
+      if (!box) continue;
+      const t=box.querySelector('.cheat-title'); if (t) t.textContent=it.title||'(未命名)';
+      let d=box.querySelector('.cheat-desc');
+      if (it.desc){
+        if (!d){ d=document.createElement('div'); d.className='cheat-desc'; box.querySelector('.cheat-top').after(d); }
+        d.textContent=it.desc;
+      } else if (d) d.remove();
+    }
+  }
+  // ---- Shift+点击连续勾选 ----
+  // pickAnchor：上一次单独勾选/取消的条目；Shift+点击时把两者之间（按当前列表显示顺序）统一设为同一状态
+  let pickAnchor = null, pickShift = false;
+  function applyPickRange(fromId, toId, checked){
+    const rows = [...el.detail.querySelectorAll('.cheat-list .cheat[data-id]')]
+      .filter(n => !n.closest('.folder:not([open])') && !n.classList.contains('dnd-source'));
+    const a = rows.findIndex(n => n.dataset.id === fromId), b = rows.findIndex(n => n.dataset.id === toId);
+    if (a < 0 || b < 0) return false;
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    for (let k = lo; k <= hi; k++){
+      const n = rows[k], id = n.dataset.id;
+      if (checked) state.selectedItems.add(id); else state.selectedItems.delete(id);
+      const cb = n.querySelector(':scope > .cheat-top .pick'); if (cb) cb.checked = checked;
+    }
+    return true;
+  }
+  function cheatNode(it, g, arr, idx){
+    const box = document.createElement('div'); box.className = 'cheat'; box.dataset.id = it._id;
+    box.classList.toggle('selected', state.activeCheat === it._id);
+    box.addEventListener('click', e=>{
+      if (e.target.closest && e.target.closest('button,input,label,.item-actions')) return;
+      const host=document.querySelector('.cheat-inspector');
+      if (!host) return;
+      document.querySelectorAll('.cheat.selected').forEach(x=>x.classList.remove('selected'));
+      box.classList.add('selected'); state.activeCheat=it._id;
+      const fresh=inspectorPanel(g); host.replaceWith(fresh);
+    });
+    const top = document.createElement('div'); top.className = 'cheat-top';
+    const pick = document.createElement('input'); pick.type = 'checkbox'; pick.className = 'pick';
+    pick.checked = state.selectedItems.has(it._id);
+    pick.title = '选中以批量移动 · Shift+点击连续选择';
+    pick.addEventListener('change', () => {
+      const useRange = pickShift && pickAnchor && pickAnchor !== it._id;
+      pickShift = false;
+      if (useRange && applyPickRange(pickAnchor, it._id, pick.checked)){ pickAnchor = it._id; updateBatchUI(); return; }
+      if (pick.checked) state.selectedItems.add(it._id); else state.selectedItems.delete(it._id);
+      pickAnchor = it._id;
+      updateBatchUI();
+    });
+    state.itemIndex.set(it._id, { g, arr, item:it });
+    const title = document.createElement('span'); title.className = 'cheat-title'; title.textContent = it.title || '(未命名)';
+    const hit = document.createElement('label'); hit.className = 'pick-hit'; hit.title = '选中以批量移动 · Shift+点击连续选择';
+    // 在按下时记录是否按住 Shift（label 转发的 click 不一定带修饰键），并阻止 Shift 点击时选中页面文字
+    hit.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });
+    hit.addEventListener('pointerdown', e => { pickShift = e.shiftKey; });
+    hit.appendChild(pick);
+    top.append(hit, title);
+    top.appendChild(itemActions(g,arr,idx,title)); box.appendChild(top);
+    if (it.desc){ const d=document.createElement('div'); d.className='cheat-desc'; d.textContent=it.desc; box.appendChild(d); }
+    return box;
+  }
+  function folderNode(it, g, arr, idx){
+    const det = document.createElement('details'); det.className='folder'; det.dataset.id = it._id;
+    det.open = state.folderOpen.get(it) === true;
+    det.classList.toggle('selected', state.activeCheat === it._id);
+    det.addEventListener('toggle', () => { state.folderOpen.set(it, det.open); });
+    state.itemIndex.set(it._id, { g, arr, item:it });
+    const sum = document.createElement('summary');
+    sum.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('.item-actions')) return;
+      state.folderOpen.set(it, !det.open);
+      const host=document.querySelector('.cheat-inspector'); if (!host) return;
+      document.querySelectorAll('.cheat.selected,.folder.selected').forEach(x=>x.classList.remove('selected'));
+      det.classList.add('selected'); state.activeCheat=it._id;
+      host.replaceWith(inspectorPanel(g));
+    });
+    const name = document.createElement('span'); name.textContent = it.title || '(未命名文件夹)'; sum.appendChild(name);
+    if (it.onehot){ const b=document.createElement('span'); b.className='badge'; b.textContent='单选'; sum.appendChild(b); }
+    const cnt = document.createElement('span'); cnt.className='badge'; cnt.textContent=`${it.items.length} 项`; sum.appendChild(cnt);
+    sum.appendChild(itemActions(g,arr,idx,name));
+    det.appendChild(sum);
+    const body = document.createElement('div'); body.className='folder-body';
+    // 烧录卡场景不支持子分组：分组内只渲染金手指，不提供任何新建入口
+    it.items.forEach((kid,i) => { if (kid.kind !== 'folder') body.appendChild(cheatNode(kid,g,it.items,i)); });
+    det.appendChild(body);
+    return det;
+  }
+  function gameText(g){
+    const lines = [`${g.title}  [${g.id} / ${g.crc}]`];
+    if (g.master && g.master.some(w => w !== '00000000')) lines.push('主码: ' + g.master.join(' '));
+    function walk(items, indent){
+      for (const it of items){
+        lines.push(indent + (it.kind==='folder' ? `[${it.title}]` : `${it.title}${it.enabled?' (启用)':''}`));
+        if (it.kind==='folder') walk(it.items, indent+'  ');
+        else if (it.codes && it.codes.length) lines.push(indent+'  '+it.codes.join(' '));
+      }
+    }
+    walk(g.items,''); return lines.join('\n');
+  }
+  function copy(text){
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).catch(()=>fallbackCopy(text));
+    else fallbackCopy(text);
+  }
+  function fallbackCopy(text){
+    const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(_){} ta.remove();
+  }
+  function downloadBlob(blob, name){
+    const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function download(text, name){ downloadBlob(new Blob([text],{type:'text/plain;charset=utf-8'}), name); }
+  function downloadBinary(bytes, name){ downloadBlob(new Blob([bytes],{type:'application/octet-stream'}), name); }
+
+  function gameEditForm(g, opts){
+    opts = opts || {};
+    const f=document.createElement('div'); f.className='edit-form';
+    f.innerHTML=`<label>游戏标题<input type="text" class="f-title"></label>
+      <div class="row">
+        <label class="has-tip" data-tip="（4 字符）">游戏 ID<input type="text" class="f-id" maxlength="4"></label>
+        <label class="has-tip" data-tip="（8 位十六进制）">CRC32<input type="text" class="f-crc" maxlength="10" placeholder="例如 0C567405"><button class="btn" type="button" data-act="match-rom" title="选择 NDS ROM，自动填入游戏 ID 和 CRC32">匹配 ROM</button></label>
+      </div>
+      <label>主码 / MASTER CODES（8 个 32 位值，空格分隔）<input type="text" class="f-master"></label>
+      <div class="row"><label><input type="checkbox" class="f-enabled"> 启用此游戏的金手指</label></div>
+      <div class="buttons"><button class="btn" type="button" data-act="cancel">取消</button><button class="btn primary" type="button" data-act="save">保存修改</button></div>`;
+    f.querySelector('.f-title').value=g.title||'';
+    f.querySelector('.f-id').value=g.id||'';
+    f.querySelector('.f-crc').value=g.crc||'';
+    f.querySelector('.f-master').value=(g.master||[]).join(' ');
+    f.querySelector('.f-enabled').checked=!!g.enabled;
+    f.querySelectorAll('.has-tip').forEach(bindTip); // 动态表单里的悬停说明
+    f.querySelector('[data-act=match-rom]').addEventListener('click',()=>{
+      formRomTarget = { g, f };
+      el.formRomInput.value = '';
+      el.formRomInput.click();
+    });
+    f.querySelector('[data-act=cancel]').addEventListener('click',()=>{ if (opts.onCancel) opts.onCancel(); else refresh(); });
+    f.querySelector('[data-act=save]').addEventListener('click',()=>{
+      const m=f.querySelector('.f-master').value.toUpperCase().split(/[\s,]+/).filter(Boolean);
+      if (m.length!==8 || m.some(x=>x.length!==8 || !/^[0-9A-F]{8}$/.test(x))){ alert('主码需要 8 个 8 位十六进制值。'); return; }
+      const id = f.querySelector('.f-id').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
+      const crc = f.querySelector('.f-crc').value.trim().toUpperCase().replace(/^0X/,'');
+      if (!id){ alert('游戏 ID 至少需要 1 个字符。'); return; }
+      if (!/^[0-9A-F]{8}$/.test(crc)){ alert('CRC32 必须是 8 位十六进制值。'); return; }
+      const title=f.querySelector('.f-title').value, enabled=f.querySelector('.f-enabled').checked;
+      const assign = () => { g.title=title; g.id=id; g.crc=crc; g.master=m; g.enabled=enabled; };
+      if (opts.onSave) { assign(); opts.onSave(g); return; }
+      const e = commitGame(g, `编辑游戏信息「${title||'(无标题)'}」`, assign);
+      refresh();
+      if (e) undoToast(g, e, '已保存游戏信息');
+    });
+    return f;
+  }
+  function cloneItems(items){
+    return (items || []).map(it => {
+      const c = Object.assign({}, it, { _id:nextItemId() });
+      if (it.kind === 'folder') c.items = cloneItems(it.items);
+      return c;
+    });
+  }
+  function cloneGame(g){
+    const off = 'new_' + (++state.newGameSeq);
+    const copy = {
+      off, id:(g.id || 'GAME').slice(0,4).padEnd(4,' '), crc:g.crc || '00000000',
+      title:(g.title || '(无标题)') + '（副本）', enabled:g.enabled,
+      master:(g.master || []).slice(), items:cloneItems(g.items), read:0, expect:0
+    };
+    state.cache.set(off, copy); state.games.push(copy);
+    state.gameByOff.set(String(off), copy); state.dirty.add(off); state.added = true; setUnsaved(true);
+    el.fGames.textContent = String(state.games.length);
+    updateDirtyUI(); applySearch(); selectGame(copy);
+    const f = gameEditForm(copy); f.classList.add('game-edit');
+    const head = document.querySelector('.gamehead'), acts = document.querySelector('.detail-actions');
+    if (head && acts) head.insertBefore(f, acts);
+    el.detail.scrollTop = 0;
+  }
+  function addNewGame(){
+    // 延迟创建：临时游戏先不入索引、不标脏；仅在表单点“保存”后才创建
+    const off = 'new_' + (state.newGameSeq + 1);
+    const g = {
+      off, id:'NEW ', crc:'00000000', title:'新游戏', enabled:false,
+      master:Array(8).fill('00000000'), items:[], read:0, expect:0
+    };
+    const host = document.createElement('div'); host.className='new-game-host';
+    const f = gameEditForm(g, {
+      onCancel: () => showEmptyResult(),
+      onSave: (game) => {
+        const realOff = 'new_' + (++state.newGameSeq);
+        game.off = realOff;
+        state.cache.set(realOff, game); state.games.push(game);
+        state.gameByOff.set(String(realOff), game); state.dirty.add(realOff); state.added = true; setUnsaved(true);
+        el.fGames.textContent = String(state.games.length);
+        updateDirtyUI(); applySearch();
+        host.remove(); selectGame(game);
+      }
+    });
+    f.classList.add('game-edit');
+    host.appendChild(f);
+    el.detail.replaceChildren(host);
+    const input = f.querySelector('.f-title'); if (input){ input.focus(); input.select(); }
+  }
+  // 重建详情页工具条与列表；keepScroll 用于编辑后保持滚动位置，避免视觉跳动。
+  function renderDetail(g, keepScroll){
+    const root=document.createElement('div'); root.className='detail-inner';
+    const head=document.createElement('div'); head.className='gamehead';
+    const titleRow=document.createElement('div'); titleRow.className='gametitle-row';
+    const h=document.createElement('h1'); h.className='gametitle'; h.textContent=g.title||'(无标题)'; h.title=g.title||''; titleRow.appendChild(h);
+    const meta=document.createElement('div'); meta.className='meta-grid';
+    const add=(k,v)=>{ const d=document.createElement('div'); const kk=document.createElement('span'); kk.className='k'; kk.textContent=k; const vv=document.createElement('span'); vv.className='v'; vv.textContent=v; d.append(kk,vv); meta.appendChild(d); };
+    add('游戏 ID',g.id||'----'); add('CRC32',g.crc); add('条目',`${flattenCount({kind:'folder',items:g.items})-1} 项`);
+    titleRow.appendChild(meta);
+    const headDel=document.createElement('button'); headDel.className='head-del'; headDel.type='button';
+    headDel.title='删除这款游戏及其全部金手指'; headDel.setAttribute('aria-label','删除这款游戏');
+    headDel.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    headDel.addEventListener('click',()=>{ const idx=state.gameByOff.get(String(g.off)); if (idx) deleteGame(idx); });
+    titleRow.appendChild(headDel);
+    head.appendChild(titleRow);
+    const acts=document.createElement('div'); acts.className='detail-actions';
+    // 全选：首次全选，再次取消；文字由 updateBatchUI 同步
+    const bAll=document.createElement('button'); bAll.className='btn selAllBtn'; bAll.type='button';
+    bAll.addEventListener('click',()=>{
+      if (allSelected()){ state.selectedItems.clear(); }
+      else { for (const r of state.itemIndex.values()) state.selectedItems.add(r.item._id); }
+      refresh();
+    });
+    // 展开/折叠：切换所有一级分组的展开状态（仅影响界面显示，不改数据）
+    const bFold=document.createElement('button'); bFold.className='btn foldBtn'; bFold.type='button';
+    const syncFold=()=>{ const fs=(g.items||[]).filter(it=>it.kind==='folder'); bFold.textContent = fs.length && fs.every(it=>state.folderOpen.get(it)===true) ? '折叠' : '展开'; };
+    syncFold();
+    bFold.addEventListener('click',()=>{
+      const fs=(g.items||[]).filter(it=>it.kind==='folder');
+      const allOpen = fs.length>0 && fs.every(it=>state.folderOpen.get(it)===true);
+      fs.forEach(it=>state.folderOpen.set(it, !allOpen));
+      refresh();
+    });
+    const b0=document.createElement('button'); b0.className='btn'; b0.textContent='编辑信息';
+    b0.addEventListener('click',()=>{ const old=root.querySelector('.game-edit'); if(old) old.remove(); else { const f=gameEditForm(g); f.classList.add('game-edit'); head.insertBefore(f,acts); } });
+    const b3=document.createElement('button'); b3.className='btn'; b3.textContent='新建副本'; b3.addEventListener('click',()=>cloneGame(g));
+    // 懒人匹配：选择 NDS ROM，自动把头部 ID 与 CRC32 写入当前游戏（副本直接改完保存即可）
+    const bRom=document.createElement('button'); bRom.className='btn push-right'; bRom.type='button'; bRom.textContent='匹配 ROM';
+    bRom.title='选择 NDS ROM，自动填入游戏 ID 和 CRC32'; bRom.addEventListener('click',()=>el.romInput.click());
+    const bFolder=document.createElement('button'); bFolder.className='btn'; bFolder.textContent='新建分组'; bFolder.addEventListener('click',()=>addFolder(g));
+    // 批量“移动”：选中至少一项时展开，点击弹出目标菜单批量移动
+    const bMoveBatch=document.createElement('button'); bMoveBatch.className='btn batchMoveBtn'; bMoveBatch.type='button'; bMoveBatch.textContent='移动';
+    bMoveBatch.addEventListener('click',(ev)=>{
+      const items=[...state.selectedItems].map(id=>state.itemIndex.get(id)).filter(Boolean).map(r=>r.item);
+      if (!items.length){ alert('请先勾选要移动的金手指。'); return; }
+      openMoveMenu(g, items, ev.currentTarget);
+    });
+    // 批量“删除”：与“移动”一致，多选状态下展开
+    const bDelBatch=document.createElement('button'); bDelBatch.className='btn batchDelBtn'; bDelBatch.type='button'; bDelBatch.textContent='删除';
+    bDelBatch.addEventListener('click',()=>deleteSelectedItems(g));
+    // 右侧组：复制代码 / 导出 TXT / +，样式与间距沿用现有 .btn
+    const b1=document.createElement('button'); b1.className='btn'; b1.textContent='复制全部代码'; b1.addEventListener('click',()=>copy(gameText(g)));
+    const b2=document.createElement('button'); b2.className='btn'; b2.textContent='导出为 TXT'; b2.addEventListener('click',()=>download(gameText(g),`${g.id||'game'}_${g.crc}.txt`));
+    // +：为当前游戏添加一条新金手指
+    const bPlus=document.createElement('button'); bPlus.className='btn btn-icon'; bPlus.type='button';
+    bPlus.title='为当前游戏添加新金手指'; bPlus.setAttribute('aria-label','为当前游戏添加新金手指');
+    bPlus.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+    bPlus.addEventListener('click',()=>addCheatRecord(g,g.items));
+    acts.append(bAll,bFold,b0,b3,bFolder,bMoveBatch,bDelBatch,bRom,b1,b2,bPlus); head.appendChild(acts);
+    root.appendChild(head);
+    if (g.read!==undefined && g.read!==g.expect && !state.dirty.has(g.off)){
+      const n=document.createElement('div'); n.className='notice';
+      n.textContent=`注意：该文件声明 ${g.expect} 项，实际解析到 ${g.read} 项。可能使用了本查看器未覆盖的扩展结构。`; root.appendChild(n);
+    }
+    state.itemIndex.clear();
+    const split=document.createElement('div'); split.className='detail-split';
+    const listWrap=document.createElement('div'); listWrap.className='cheat-list';
+    g.items.forEach((it,i)=>listWrap.appendChild(it.kind==='folder'?folderNode(it,g,g.items,i):cheatNode(it,g,g.items,i)));
+    split.append(listWrap, inspectorPanel(g)); root.appendChild(split);
+    el.detail.replaceChildren(root);
+    updateBatchUI();
+    if (!keepScroll) el.detail.scrollTop = 0;
+  }
+
+  // ---------- events ----------
+  el.open.addEventListener('click',()=>el.file.click());
+  el.demo.addEventListener('click',loadDemo);
+  el.demo2.addEventListener('click',loadDemo);
+  el.export.addEventListener('click',exportDat);
+  el.fab.addEventListener('click', addNewGame);
+  el.exportEnc.addEventListener('change',()=>{
+    state.exportEnc = el.exportEnc.value;
+    warmEncTable(state.exportEnc);
+    updateDirtyUI();
+  });
+  el.file.addEventListener('change',e=>{
+    const f=e.target.files&&e.target.files[0]; if(!f) return;
+    f.arrayBuffer().then(buf=>{ try{ loadBuffer(buf,f.name); }catch(err){ alert('读取失败：'+err.message); } })
+      .catch(err=>alert('无法读取文件：'+err.message));
+    e.target.value='';
+  });
+  el.romInput.addEventListener('change',e=>{
+    const f=e.target.files&&e.target.files[0]; e.target.value='';
+    if (f) matchRomFile(f);
+  });
+  el.formRomInput.addEventListener('change',async e=>{
+    const f=e.target.files&&e.target.files[0]; e.target.value='';
+    const target=formRomTarget; formRomTarget=null;
+    if (!f || !target) return;
+    try {
+      const info=await readRomInfo(f);
+      if (!info) return;
+      target.f.querySelector('.f-id').value=info.code;
+      target.f.querySelector('.f-crc').value=info.crc;
+      showToast(`已匹配 ROM：${info.code} / ${info.crc}`, null, 3000);
+    } catch(err){ alert('读取 ROM 失败：'+err.message); }
+  });
+  el.enc.addEventListener('change',()=>{
+    if (!state.buf) return;
+    if (state.dirty.size && !confirm('切换编码会重新解析文件并丢弃未导出的修改，确定继续？')){ el.enc.value = state.enc==='auto'?'auto':state.enc; return; }
+    state.enc=el.enc.value==='auto'?state.encAuto:el.enc.value;
+    state.games=buildIndex(); state.cache.clear(); state.dirty.clear(); state.baseSig = new Map(); state.exported = false; state.added = false; hist.clear();
+    resetListState(); warmEncTable(state.enc); updateDirtyUI(); applySearch(); showEmptyResult();
+  });
+  el.list.addEventListener('click', e=>{
+    const del = e.target.closest && e.target.closest('.game-del');
+    if (del){
+      e.stopPropagation();
+      const b = del.closest('.game');
+      const g = b && state.gameByOff.get(b.dataset.off);
+      if (g) deleteGame(g);
+      return;
+    }
+    const b = e.target.closest && e.target.closest('.game');
+    if (b){
+      const g = state.gameByOff.get(b.dataset.off);
+      if (g) selectGame(g);
+    }
+  });
+  el.list.addEventListener('keydown', e=>{
+    if (e.target !== e.currentTarget && !e.target.classList.contains('game')) return;
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    const g = state.gameByOff.get(e.target.dataset.off);
+    if (g) selectGame(g);
+  });
+  let listLoading = false;
+  el.list.addEventListener('scroll', () => {
+    if (listLoading || state.shown >= state.filtered.length) return;
+    if (el.list.scrollTop + el.list.clientHeight < el.list.scrollHeight - 160) return;
+    listLoading = true;
+    state.shown = Math.min(state.shown + PAGE, state.filtered.length);
+    renderList();
+    listLoading = false;
+  }, { passive:true });
+  let searchScheduled = false;
+  el.search.addEventListener('input',()=>{
+    if (searchScheduled) return;
+    searchScheduled = true;
+    requestAnimationFrame(()=>{ searchScheduled = false; applySearch(); });
+  });
+  window.addEventListener('dragover',e=>{ e.preventDefault(); el.left.classList.add('drop-active'); });
+  window.addEventListener('dragleave',e=>{ if(e.target===document.documentElement) el.left.classList.remove('drop-active'); });
+  window.addEventListener('drop',e=>{
+    e.preventDefault(); el.left.classList.remove('drop-active');
+    const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(!f) return;
+    // 拖入 .nds ROM = 给当前游戏匹配 ID/CRC；其他文件仍按 .dat 载入
+    if (/\.nds$/i.test(f.name)){ matchRomFile(f); return; }
+    f.arrayBuffer().then(buf=>{ try{ loadBuffer(buf,f.name); }catch(err){ alert('读取失败：'+err.message); } });
+  });
+  // 悬浮提示：进入后持续停留 2 秒才显示；移开或失焦立即取消计时并隐藏
+  const TIP_DELAY = 2000;
+  function bindTip(host){
+    if (host.dataset.tipBound) return;
+    host.dataset.tipBound = '1';
+    let timer = null;
+    const hide = () => {
+      if (timer !== null){ clearTimeout(timer); timer = null; }
+      host.classList.remove('tip-visible');
+    };
+    const start = () => {
+      hide();
+      if (!host.dataset.tip) return; // 无提示内容时不弹空提示
+      timer = setTimeout(() => {
+        timer = null;
+        host.classList.add('tip-visible');
+      }, TIP_DELAY);
+    };
+    host.addEventListener('mouseenter', start);
+    host.addEventListener('mouseleave', hide);
+    host.addEventListener('focusin', start);
+    host.addEventListener('focusout', hide);
+  }
+  document.querySelectorAll('.has-tip').forEach(bindTip);
+  // 导出按钮：同样停留 2 秒显示，但用 body 下的独立浮层，确保不被详情区合成层遮挡
+  let exportTipTimer = null;
+  const hideExportTip = () => {
+    if (exportTipTimer !== null){ clearTimeout(exportTipTimer); exportTipTimer = null; }
+    el.exportTip.classList.remove('show');
+  };
+  const showExportTip = () => {
+    hideExportTip();
+    if (!el.export.dataset.tip) return;
+    exportTipTimer = setTimeout(() => {
+      exportTipTimer = null;
+      const r = el.export.getBoundingClientRect();
+      el.exportTip.textContent = el.export.dataset.tip;
+      el.exportTip.style.left = Math.max(10, Math.round(r.right - 290)) + 'px';
+      el.exportTip.style.top = Math.round(r.bottom + 12) + 'px';
+      el.exportTip.classList.add('show');
+    }, TIP_DELAY);
+  };
+  el.export.addEventListener('mouseenter', showExportTip);
+  el.export.addEventListener('mouseleave', hideExportTip);
+  el.export.addEventListener('focusin', showExportTip);
+  el.export.addEventListener('focusout', hideExportTip);
+  loadDemo();
+})();
+</script>
+
+
+</body></html>
